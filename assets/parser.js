@@ -135,6 +135,32 @@ function parseItem(rec) {
   const displayId=/^\d+$/.test(str(displayRaw))&&Number(displayRaw)>0?Number(displayRaw):null;
   return {id:itemId,name:name||'Unknown item',link,quality:resolvedQuality,icon,displayId,count:Number.isFinite(count)&&count>0?count:1};
 }
+
+/**
+ * A permanent enchant belongs to an individual equipped item instance, not
+ * the shared item catalog. Unknown/malformed is null; an explicit :0 is zero.
+ * Only the second numeric field of an item hyperlink is used.
+ */
+export function parsePermanentEnchant(link) {
+  const input=String(link??'');
+  const match=input.match(/(?:\\|H|(?:^|[^a-z0-9]))item:(\\d+)(?::([^:|]*))?/i);
+  if(!match)return null;
+  const itemId=Number(match[1]);
+  if(!Number.isSafeInteger(itemId)||itemId<=0||match[2]===undefined)return null;
+  if(!/^\\d+$/.test(match[2]))return null;
+  const enchantId=Number(match[2]);
+  return Number.isSafeInteger(enchantId)&&enchantId>=0?enchantId:null;
+}
+export function parseGearEnchantment(slot={}) {
+  const raw=slot&&typeof slot==='object'?slot:{};
+  const link=raw.itemLink??raw.link??raw.item?.itemLink??raw.item?.link??'';
+  const fromLink=parsePermanentEnchant(link);
+  const candidate=raw.enchantID??raw.enchantId??raw.item?.enchantID;
+  const explicit=(candidate!==undefined&&candidate!==null&&/^(?:0|[1-9]\\d*)$/.test(String(candidate))&&
+    Number.isSafeInteger(Number(candidate)))?Number(candidate):null;
+  return {enchantID:explicit!==null?explicit:fromLink,
+    enchantConflict:explicit!==null&&fromLink!==null&&explicit!==fromLink};
+}
 export function normalizeMode(raw){
   const t=str(raw).trim().toLowerCase().replace(/[\s_-]/g,'');
   if(['main','ms','mainspec','need','1','primary'].includes(t)) return 'Main Spec';
@@ -319,7 +345,9 @@ function rosterAndGear(session,root) {
     const gear=record.snapshot;
     const occupied=new Map(Array.isArray(gear?.slots)?gear.slots.filter(v=>isObj(v)&&Number.isInteger(v.slot)&&v.slot>=1&&v.slot<=19).map(v=>[v.slot,v]):[]);
     const slots=gear?gearSlotNames.map((label,i)=>{const slot=i+1;const raw=occupied.get(slot)||{slot,empty:true};
-      const item=raw.empty===false?parseItem(raw):null;
+      const parsed=raw.empty===false?parseItem(raw):null;
+      const enchant=parsed?parseGearEnchantment(raw):null;
+      const item=parsed?{...parsed,...enchant}:null;
       return {slot,label,empty:raw.empty!==false,item,raw};}):[];
     const identity=characterIdentity(record.roster,gear);
     return {...record,...identity,gear:gear?{capturedAt:readDate(gear.capturedAt),captureMethod:str(gear.captureMethod),
