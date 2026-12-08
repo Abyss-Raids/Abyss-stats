@@ -10,6 +10,8 @@ const providers=[
   id=>'https://forever.warcraftdb.com/api/v1/tooltip/item/'+id,
   id=>'https://thewowdb.com/api/v1/tooltip/forever/item/'+id,
   id=>'https://umbralmarket.com/api/forever/v1/item/'+id+'/tooltip',
+  // Wowhead's Forever tooltip is the same content currently working on hover.
+  id=>'https://nether.wowhead.com/forever/tooltip/item/'+id,
 ];
 const CACHE_AGE=30*24*60*60*1000;
 const MAX_NEW_LOOKUPS=650;
