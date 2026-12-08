@@ -133,10 +133,15 @@ function parseItem(rec) {
   const resolvedQuality=quality===null?(linkQuality[color]??null):quality;
   const rawIcon=pick(rec,['itemIconName','itemIcon','iconName','icon'])??pick(o,iconKeys);
   const icon=str(rawIcon).trim();
+  // The addon may export C_Item iconFileID as a numeric client texture.
+  // Preserve that ID, but do not mistake it for a Wowhead icon filename.
+  const iconFileRaw=pick(rec,['iconFileID','iconFileId','itemIconFileID','itemIconFileId'])??
+    pick(o,['iconFileID','iconFileId','itemIconFileID','itemIconFileId']);
+  const iconFileID=/^[1-9]\d*$/.test(str(iconFileRaw))&&Number.isSafeInteger(Number(iconFileRaw))?Number(iconFileRaw):null;
   const count=Number(pick(rec,quantityKeys)??pick(o,quantityKeys)??1);
   const displayRaw=pick(rec,displayKeys)??pick(o,displayKeys);
   const displayId=/^\d+$/.test(str(displayRaw))&&Number(displayRaw)>0?Number(displayRaw):null;
-  return {id:itemId,name:name||'Unknown item',link,quality:resolvedQuality,icon,displayId,count:Number.isFinite(count)&&count>0?count:1};
+  return {id:itemId,name:name||'Unknown item',link,quality:resolvedQuality,icon,iconFileID,displayId,count:Number.isFinite(count)&&count>0?count:1};
 }
 
 /**
