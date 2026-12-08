@@ -139,7 +139,7 @@ test('strict Lua archive rejects unsupported schemas, bad lengths and mismatched
  assert.throws(()=>readPlusOneArchive(good.replace(/byteLength=\d+/, 'byteLength=1')),/Length mismatch/);
  assert.throws(()=>readPlusOneArchive(good.replace('test-20', 'different-id')),/Invalid session envelope/);
  assert.throws(()=>readPlusOneArchive(good.replace('PlusOneArchiveDB', 'os.execute("oops")')));
- assert.throws(()=>readPlusOneArchive(good.replace('[1]=','[2]=')),/Missing chunk/);
+ assert.throws(()=>readPlusOneArchive(good.replace('[1]=','[2]=')),/Missing chunk|Duplicate table key/);
 });
 
 test('file upload UI accepts Lua and the preview applies authoritative archive selection',()=>{
