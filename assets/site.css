@@ -90,3 +90,9 @@
 .item-art .iconlarge,.item-art .iconmedium,.item-art .iconsmall{display:block!important;position:absolute!important;inset:0!important;max-width:none!important}
 .item-art .iconlarge ins,.item-art .iconmedium ins,.item-art .iconsmall ins{display:block!important;width:100%!important;height:100%!important;background-size:cover!important}
 .item-art:has(.iconlarge,.iconmedium,.iconsmall) .placeholder{display:none}
+
+/* Named permanent enchants: retain the current gear-card design and font scale. */
+.gear-card .enchant-link{display:inline-block;max-width:100%;color:#61cc86!important;text-decoration:none!important;cursor:help;font-weight:650;line-height:1.45}
+.gear-card .enchant-link:hover{color:#91f2ae!important;text-decoration:underline!important;text-underline-offset:2px}
+.gear-card .enchant-link:focus-visible{outline:2px solid #d4b173;outline-offset:3px;border-radius:2px}
+.gear-card .enchant-title{white-space:normal;overflow-wrap:anywhere}
