@@ -80,3 +80,13 @@
 .item-art img~.placeholder{display:none}
 .item-art .placeholder{pointer-events:none}
 @media(max-width:750px){.gear-two-columns{grid-template-columns:1fr;gap:9px}.armory-v15{padding:13px}.gear-card-body .item-art{width:50px;height:50px}}
+
+/* v1.5.2 — item artwork, quality links and explicit enchant status. */
+.enchant-unrecorded{display:block;margin-top:5px;color:#a39b89;font-size:calc(10px * var(--fate-font-scale,1));font-style:italic}
+.item-text.q0{color:#969696}.item-text.q1{color:#efefef}.item-text.q2{color:#37ce5d}
+.item-text.q3{color:#5da4ff}.item-text.q4{color:#b977ff}.item-text.q5{color:#ffac54}
+.item-text.q6{color:#edc984}.item-text.q7{color:#c6e5ee}
+/* Wowhead's iconizer populates icons even when an export has no icon name. */
+.item-art .iconlarge,.item-art .iconmedium,.item-art .iconsmall{display:block!important;position:absolute!important;inset:0!important;max-width:none!important}
+.item-art .iconlarge ins,.item-art .iconmedium ins,.item-art .iconsmall ins{display:block!important;width:100%!important;height:100%!important;background-size:cover!important}
+.item-art:has(.iconlarge,.iconmedium,.iconsmall) .placeholder{display:none}
