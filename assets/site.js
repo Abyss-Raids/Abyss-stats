@@ -55,7 +55,7 @@ function wowAttrs(item,iconize=false){const ench=Number.isSafeInteger(item?.ench
 function art(it,style=''){
  const item=contextItem(it)||{},name=safe(item.name||'Unknown item');
  const src=iconFilename(item.icon),href=itemURL(item),id=Number(item.id);
- const needsLookup=!src&&Number.isSafeInteger(id)&&id>0;
+ const needsLookup=Number.isSafeInteger(id)&&id>0;
  const content=(src?`<img loading="lazy" decoding="async" alt="" src="https://wow.zamimg.com/images/wow/icons/large/${src}.jpg" onerror="this.remove()">`:'')+`<span class="placeholder" aria-hidden="true">✧</span>`;
  const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item)} data-wh-rename-link="false"`:'href="#" role="img"';
  return `<a class="item-art ${quality(item)} ${style}" ${attrs} ${needsLookup?`data-item-icon-id="${id}"`:''} aria-label="${name}${href?' — view on Wowhead Forever':''}">${content}</a>`;
@@ -168,7 +168,7 @@ function trustedIconSource(value){
  if(typeof value!=='string')return '';
  const slug=iconFilename(value);
  if(/^https:\/\//i.test(value)){
-  try{const url=new URL(value);if(['wow.zamimg.com','wowhead.com','static.warcraftdb.com','forever.warcraftdb.com','thewowdb.com'].includes(url.hostname))return url.href;}catch(_){}
+  try{const url=new URL(value);if(/(^|\.)(?:warcraftdb\.com|thewowdb\.com|zamimg\.com|wowhead\.com)$/.test(url.hostname))return url.href;}catch(_){}
   return '';
  }
  return slug?`https://wow.zamimg.com/images/wow/icons/large/${slug}.jpg`:'';
@@ -197,10 +197,24 @@ async function lookupItemIcon(id){
  remoteIconCache.set(id,pending);
  return pending;
 }
+// If an exported icon URL is stale, fall back to the live item-ID resolver.
+document.addEventListener('error',event=>{
+ const img=event.target;
+ if(!(img instanceof HTMLImageElement))return;
+ const node=img.closest('.item-art[data-item-icon-id]');
+ if(!node||node.dataset.iconFallback==='1')return;
+ node.dataset.iconFallback='1';img.remove();
+ const id=Number(node.dataset.itemIconId);
+ if(!Number.isSafeInteger(id)||id<=0)return;
+ void lookupItemIcon(id).then(src=>{
+  if(!src||!node.isConnected||node.querySelector('img'))return;
+  const next=document.createElement('img');next.alt='';next.loading='lazy';next.src=src;node.prepend(next);
+ });
+},true);
 let iconObserver=null;
 function hydrateItemIcons(){
  if(iconObserver){iconObserver.disconnect();iconObserver=null;}
- const targets=[...document.querySelectorAll('.item-art[data-item-icon-id]')];
+ const targets=[...document.querySelectorAll('.item-art[data-item-icon-id]')].filter(node=>!node.querySelector('img'));
  if(!targets.length)return;
  const hydrate=async node=>{
   if(node.dataset.iconLoaded)return;
