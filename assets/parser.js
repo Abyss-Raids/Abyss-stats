@@ -120,7 +120,7 @@ function parseItem(rec) {
   let name=str(pick(rec,['itemName','lootName'])||pick(o,nameKeys)||match?.[2]);
   // Real PlusOne 0.4.4 exports can contain only "[Item Name]" plus itemID.
   // Preserve this name even though the original instance hyperlink was lost.
-  if(!name && /^\\[[^\\]\\r\\n]+\\]$/.test(link.trim())) name=link.trim().slice(1,-1);
+  if(!name && link.trim().startsWith('[') && link.trim().endsWith(']') && link.trim().length>2) name=link.trim().slice(1,-1);
   if(!name && stringItem && !stringItem.includes('|Hitem:')) name=stringItem;
   if(!name && !itemId) name=extractName(rec,['name','title']);
   if(!name && itemId) name=`Item #${itemId}`;
