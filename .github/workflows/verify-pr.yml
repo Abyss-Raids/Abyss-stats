@@ -12,7 +12,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Restore static Forever item metadata cache
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: abyss-item-meta-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            abyss-item-meta-
       - name: Run parser and archive regression tests
         run: npm test
       - name: Build complete website from existing raid exports
         run: npm run build
+        env:
+          ABYSS_RESOLVE_ITEMS: '1'
