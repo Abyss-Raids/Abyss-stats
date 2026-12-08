@@ -63,7 +63,7 @@ export async function build(){
  await fs.copyFile(path.join(repo,'index.html'),path.join(temp,'index.html'));
   try { await fs.copyFile(path.join(repo,'404.html'),path.join(temp,'404.html')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
- for(const asset of ['site.js','site.css','catalog.js','parser.js','model-viewer.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ for(const asset of ['site.js','site.css','catalog.js','parser.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
  await fs.writeFile(path.join(temp,'.nojekyll'),'');
  // Raw exports remain in raid-exports within Git. Do not duplicate them into the public site.
  // Legacy PlusOne web-archive-v1 inputs are still recognized by unwrapImports.

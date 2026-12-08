@@ -1,6 +1,5 @@
 import {assemble, unwrapImports} from './parser.js';
 import {createCatalog} from './catalog.js';
-import {modelIdentity,modelPayload,createModel} from './model-viewer.js';
 
 const el=id=>document.getElementById(id);
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,10 +10,10 @@ const numFmt=v=>v===null||v===undefined?'—':Number(v).toFixed(1);
 const str=v=>String(v??'');
 const keyName=v=>str(v).trim().toLowerCase();
 const CLASS_LIST=['ALL CLASSES','WARRIOR','PALADIN','HUNTER','ROGUE','PRIEST','SHAMAN','MAGE','WARLOCK','DRUID'];
-const SLOT_LEFT=[1,2,3,15,5,9,10,6],SLOT_RIGHT=[4,7,8,11,12,13,14,19],SLOT_BOTTOM=[16,17,18];
+const SLOT_LEFT=[1,2,3,15,5,9,10,6,16,17],SLOT_RIGHT=[4,7,8,11,12,13,14,19,18];
 const className=v=>v==='Unknown'||!v?'Unknown':str(v).charAt(0).toUpperCase()+str(v).slice(1).toLowerCase();
 const classToken=v=>str(v).toUpperCase().replace(/[^A-Z]/g,'');
-const state={page:'overview',id:'',tab:'loot',q:'',filter:'all',filter2:'all',sortKey:'',sortDir:-1,pageNum:0,snapshot:'',viewerMode:'2d',localPreview:false,loading:false,records:{},manifest:null,overview:null,characters:[],sessions:[],items:[],identity:{},itemMap:new Map(),error:''};
+const state={page:'overview',id:'',tab:'loot',q:'',filter:'all',filter2:'all',sortKey:'',sortDir:-1,pageNum:0,snapshot:'',localPreview:false,loading:false,records:{},manifest:null,overview:null,characters:[],sessions:[],items:[],identity:{},itemMap:new Map(),error:''};
 const cache=new Map();
 const routes={overview:'GUILD OVERVIEW',characters:'THE ARMORY',sessions:'RAID CHRONICLES',items:'LOOT TREASURY',rolls:'ROLL ANALYZER',statistics:'GUILD STATISTICS',character:'CHARACTER ARMORY',session:'SESSION RECORD',item:'ITEM RECORD'};
 // Per-device reading preference. Scaling is applied to CSS typography rather
@@ -44,32 +43,7 @@ function initFontSettings(){
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){closeFontSettings();button.focus();}});
 }
 initFontSettings();
-let lastModelError='';
 let toastTimer;
-let viewerInstance=null, viewerRequest=0;
-function disposeViewer(){viewerRequest++;if(viewerInstance){try{viewerInstance.destroy?.();}catch(e){console.warn('3D cleanup:',e);}viewerInstance=null;}}
-async function init3D(){
- const node=el('fate-model-canvas'),status=el('fate-model-status');if(!node||!status||state.viewerMode!=='3d')return;
- const profile=state.records.current;if(!profile||state.page!=='character')return;
- const gear=state.snapshot==='latest'||!state.snapshot?profile.latestGear:profile.gearHistory[Number(state.snapshot)]?.gear||profile.latestGear;
- const payload=modelPayload(profile,gear,state.itemMap);const token=++viewerRequest;lastModelError='';
- if(!payload){status.textContent='Verified character race and sex are needed. The 2D equipment panel remains available.';return;}
- const expected=(gear?.slots||[]).filter(x=>x.item).length, supported=payload.items.length;
- status.textContent=`Loading experimental Classic model… ${supported} of ${expected} occupied slots have usable visual IDs.`;
- try{const model=await createModel(node,payload);
-  if(token!==viewerRequest||!node.isConnected){try{model?.destroy?.();}catch(_){}return;}
-  viewerInstance=model;
-  status.textContent=supported===0?'Renderer initialized · No armor appearances are available in this export. A base character may display.':`Renderer initialized · ${supported} visual slots supplied. Appearance cannot yet be verified against Forever.`;
-  // A successful library call does not prove that remote art/meshes have rendered.
-  if(!node.querySelector('canvas'))status.textContent+=' No canvas detected yet; external art may still be blocked.';
- }catch(err){if(token!==viewerRequest)return;console.warn('3D model unavailable:',err);
-  lastModelError=`${err?.name||'Error'}: ${err?.message||String(err)}`;
-  status.textContent=`3D could not load: ${err?.message||'External model assets unavailable'}. The 2D equipment remains correct.`;
-  node.innerHTML=`<div class="model-fallback"><div class="model-error-box"><img src="assets/character-silhouette.svg" alt="Placeholder when external 3D assets cannot be loaded"><p>Unable to render character model</p><button class="model-retry" data-model-retry="true" type="button">Retry 3D</button></div></div>`;
-  const stage=node.closest('.model-stage');
-  if(stage&&!stage.querySelector('.model-help'))stage.insertAdjacentHTML('beforeend','<details class="model-help"><summary>Why is my model not loading?</summary><p>The viewer requests model files from Wowhead. GitHub Pages cannot provide the proxy required by the library, and browsers may block those files via CORS. Gear display IDs are also missing from current exports.</p><button type="button" data-model-debug>Copy diagnostics</button></details>');
- }
-}
 function toast(message){const box=el('toast');box.textContent=message;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),4500);}
 async function getJSON(path){if(cache.has(path))return cache.get(path);const p=fetch(path,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}: ${path}`);return r.json();});cache.set(path,p);try{return await p;}catch(e){cache.delete(path);throw e;}}
 const url=(v,kind)=>`data/${kind}/${encodeURIComponent(v)}.json`;
@@ -77,10 +51,15 @@ function contextItem(item){if(!item)return null;const meta=state.itemMap.get(Str
 function iconFilename(icon){const base=str(icon).replaceAll('\\','/').split('/').pop().replace(/\.(jpg|png|blp|jpeg|tga)$/i,'').toLowerCase();return /^[a-z0-9_]+$/.test(base)&&/[a-z]/.test(base)?base:'';}
 function itemURL(item){return Number.isSafeInteger(Number(item?.id))&&Number(item.id)>0?`https://www.wowhead.com/forever/item=${Number(item.id)}`:'';}
 function quality(item){const q=Number(item?.quality);return Number.isInteger(q)&&q>=0&&q<=5?`q${q}`:'';}
-function wowAttrs(item,iconize=false){return itemURL(item)?`data-wowhead="item=${Number(item.id)}&amp;domain=forever" ${iconize?'data-wh-icon-size="large" data-wh-iconize-link="true"':'data-wh-iconize-link="false"'}`:'';}
-function art(it,style=''){const item=contextItem(it)||{};const name=safe(item.name||'Unknown item');const src=iconFilename(item.icon);const href=itemURL(item);const content=src?`<img loading="lazy" decoding="async" alt="" src="https://wow.zamimg.com/images/wow/icons/large/${src}.jpg" onerror="this.remove()"><span class="placeholder" aria-hidden="true">✧</span>`:`<span class="placeholder" aria-hidden="true">✧</span>`;
- const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item,!src)} data-wh-rename-link="false"`:'href="#" role="img"';
- return `<a class="item-art ${quality(item)} ${style}" ${attrs} aria-label="${name}${href?' — view on Wowhead Forever':''}">${content}</a>`;}
+function wowAttrs(item,iconize=false){const ench=Number.isSafeInteger(item?.enchantID)&&item.enchantID>0?`&amp;ench=${item.enchantID}`:'';return itemURL(item)?`data-wowhead="item=${Number(item.id)}&amp;domain=forever${ench}" data-wh-iconize-link="false"`:'';}
+function art(it,style=''){
+ const item=contextItem(it)||{},name=safe(item.name||'Unknown item');
+ const src=iconFilename(item.icon),href=itemURL(item),id=Number(item.id);
+ const needsLookup=Number.isSafeInteger(id)&&id>0;
+ const content=(src?`<img loading="lazy" decoding="async" alt="" src="https://wow.zamimg.com/images/wow/icons/large/${src}.jpg" onerror="this.remove()">`:'')+`<span class="placeholder" aria-hidden="true">✧</span>`;
+ const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item)} data-wh-rename-link="false"`:'href="#" role="img"';
+ return `<a class="item-art ${quality(item)} ${style}" ${attrs} ${needsLookup?`data-item-icon-id="${id}"`:''} aria-label="${name}${href?' — view on Wowhead Forever':''}">${content}</a>`;
+}
 function itemLabel(it){const item=contextItem(it)||{};return itemURL(item)?`<a class="item-text ${quality(item)}" href="${itemURL(item)}" ${wowAttrs(item,false)} target="_blank" rel="noopener noreferrer">${safe(item.name||'Unknown item')}</a>`:`<span class="item-text ${quality(item)}">${safe(item.name||'Unknown item')}</span>`;}
 function itemLine(item,sub='',large=false){return `<div class="item-line">${art(item,large?'large':'')}<div><div class="row-title">${itemLabel(item)}</div>${sub?`<div class="row-sub">${sub}</div>`:''}</div></div>`;}
 function avatar(name,size=''){return `<span class="avatar ${size}">${safe(str(name).slice(0,1).toUpperCase())}</span>`;}
@@ -142,11 +121,19 @@ function bars(values,page){const max=Math.max(1,...values.map(x=>x.count));retur
 function statistics(){const all=state.characters||[],cols=[{label:'Character',key:'name'},{label:'Raid sessions',key:'sessionCount'},{label:'Items awarded',key:'awardCount'},{label:'Roll responses',key:'rollCount'},{label:'Roll wins',key:'rollWins'},{label:'Mean roll',key:'averageRoll'},{label:'Soft reserves',key:'reserveCount'}];
  const rows=sortData(all.filter(p=>matches(p.name,p.class,p.race)),'awardCount',-1),{rows:pg,pages}=pageSlice(rows);
  return `${head('THE GUILD IN NUMBERS','Guild Statistics','Sortable, searchable records of participation, awards, and the fortunes of the dice.')}${uiTotals()}<div class="two-column"><section>${sect('Most Awarded')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.awardCount-a.awardCount).slice(0,10).map(p=>({label:p.name,count:p.awardCount,id:p.id})),'character')}</div></section><section>${sect('Raid Attendance')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.sessionCount-a.sessionCount).slice(0,10).map(p=>({label:p.name,count:p.sessionCount,id:p.id})),'character')}</div></section></div>${sect('Complete Raider Ledger')}<div class="panel">${toolbar('Search statistical records by character or class…')}<div class="data-table-wrap"><table class="data-table"><thead><tr>${cols.map(c=>th(c.label,c.key)).join('')}</tr></thead><tbody>${pg.map(p=>`<tr><td>${navbtn(p.name,'character',p.id)}<div class="row-sub">${cls(p.class)}</div></td><td>${p.sessionCount}</td><td>${p.awardCount}</td><td>${p.rollCount}</td><td>${p.rollWins}</td><td>${numFmt(p.averageRoll)}</td><td>${p.reserveCount}</td></tr>`).join('')}</tbody></table>${pg.length?'':empty('No matching raiders')}</div>${paginate(rows.length,pages)}</div>`;}
-function gearSlot(slots,slot,right=false){const s=slots?.find(r=>r.slot===slot);const item=s?.item||null;
- return `<div class="equip-slot ${right?'right':''}">${item?art(item,'compact'):`<span class="item-art compact" style="opacity:.42"><span class="placeholder">◇</span></span>`}<div class="slot-details"><span class="slot-label">${safe(s?.label||String(slot))}</span><span class="slot-name" title="${safe(item?.name||'Empty slot')}">${item?itemLabel(item):'Empty'}</span></div></div>`;}
-function gearPanel(gear,profile){if(!gear)return `<div class="panel">${empty('No equipment captured','This character has no valid equipment snapshot. Previous records are never fabricated.')}</div>`;
- const identity=modelIdentity(profile||{}),canModel=identity.race!==null&&identity.gender!==null,is3d=state.viewerMode==='3d';
- return `<section class="armory-box"><div class="armory-title-row">${sect('Equipment — Armory')}<div class="model-toggle" role="group" aria-label="Character model mode"><button data-model-toggle="2d" class="${!is3d?'selected':''}" aria-pressed="${!is3d}">2D</button><button data-model-toggle="3d" class="${is3d?'selected':''}" aria-pressed="${is3d}" ${!canModel?'disabled title="Race or sex not recorded"':''}>TRY 3D</button></div></div><div class="equip-ui ${is3d?'model-active':''}"><div class="equip-column">${SLOT_LEFT.map(v=>gearSlot(gear.slots,v)).join('')}</div><div class="equip-mid">${is3d?`<div class="model-stage"><div class="model-canvas" id="fate-model-canvas" aria-label="Experimental three-dimensional character model"></div><div class="model-status" id="fate-model-status" role="status">Preparing 3D preview…</div></div>`:`<img class="character-figure" src="assets/character-silhouette.svg" alt="Decorative armor silhouette; select Try 3D for experimental model viewer">`}</div><div class="equip-column">${SLOT_RIGHT.map(v=>gearSlot(gear.slots,v,true)).join('')}</div></div><div class="equip-weapons">${SLOT_BOTTOM.map(v=>gearSlot(gear.slots,v)).join('')}</div><div class="equip-caption">${n(gear.equippedCount)} / 19 SLOTS EQUIPPED · HISTORICAL CAPTURE${is3d?' · 3D REQUIRES THIRD-PARTY ASSETS':''}</div></section>`;}
+function enchantLabel(item){
+ if(!item||item.enchantID===null||item.enchantID===undefined)return '';
+ if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '';
+ return item.enchantID===0?'<span class="enchant-none">No permanent enchant</span>':`<span class="enchant-label">✦ Enchant #${item.enchantID}</span>`;
+}
+function gearSlot(slots,slot){
+ const s=slots?.find(r=>r.slot===slot),item=s?.item||null;
+ return `<div class="gear-card"><div class="gear-card-heading">${safe(s?.label||'Slot '+slot)}</div><div class="gear-card-body">${item?art(item,'large'):`<span class="item-art gear-empty"><span class="placeholder">◇</span></span>`}<div class="gear-item-info"><span class="gear-item-name" title="${safe(item?.name||'Empty slot')}">${item?itemLabel(item):'<span class="muted">Empty slot</span>'}</span>${enchantLabel(item)}</div></div></div>`;
+}
+function gearPanel(gear,profile){
+ if(!gear)return `<div class="panel">${empty('No equipment captured','This character has no valid equipment snapshot. Previous records are never fabricated.')}</div>`;
+ return `<section class="armory-box armory-v15">${sect('Equipment — Armory')}<p class="armory-subheading">Equipped at ${date(gear.capturedAt)} · Permanent enchants shown when recorded</p><div class="gear-two-columns"><div class="gear-column">${SLOT_LEFT.map(v=>gearSlot(gear.slots,v)).join('')}</div><div class="gear-column">${SLOT_RIGHT.map(v=>gearSlot(gear.slots,v)).join('')}</div></div><div class="equip-caption">${n(gear.equippedCount)} / 19 SLOTS EQUIPPED · HISTORICAL CAPTURE</div></section>`;
+}
 function historyPanel(p){return `<div class="panel history-box">${sect('Equipment Progression')}<label class="list-count" for="snapshot-select">VIEW EQUIPMENT FROM A RAID NIGHT</label><select id="snapshot-select" class="filter" style="width:100%;max-width:none;margin:9px 0 13px"><option value="latest" ${!state.snapshot||state.snapshot==='latest'?'selected':''}>Latest valid snapshot</option>${p.gearHistory.map((s,i)=>`<option value="${i}" ${state.snapshot===String(i)?'selected':''}>${date(s.capturedAt)} · ${safe(s.sessionName)}</option>`).join('')}</select>${p.gearHistory.length?p.gearHistory.slice(0,15).map((s,i)=>`<div class="history-entry"><span class="history-pin"></span><div class="history-content"><strong>${safe(s.sessionName)}</strong><div class="row-sub">${date(s.capturedAt)} · ${s.initial?'First recorded equipment':'Historical raid snapshot'}</div><p>${s.initial?'Initial equipment record':s.changes.length?`${s.changes.length} equipment slot${s.changes.length===1?'':'s'} changed`:'No recorded equipment changes'}</p>${s.changes.length?`<div class="change-list">${s.changes.slice(0,5).map(c=>`<div class="change-row"><span class="slot-label">${safe(c.label)}</span>${c.from?art(c.from,'compact'):'<span class="muted">Empty</span>'}<span class="arrow">→</span>${c.to?art(c.to,'compact'):'<span class="muted">Empty</span>'}</div>`).join('')}${s.changes.length>5?`<div class="row-sub">+ ${s.changes.length-5} additional changes</div>`:''}</div>`:''}</div><button class="history-btn ${state.snapshot===String(i)?'selected':''}" data-snapshot="${i}">VIEW</button></div>`).join(''):empty('No historical snapshots')}</div>`;}
 function charTabs(p){const tabs=[['loot','Loot Earned',p.awards.length],['rolls','Roll History',p.rolls.length],['reserves','Soft Reserves',p.reserves.length],['sessions','Attendance',p.sessions.length]];
  return `<div class="detail-tabs">${tabs.map(([id,label,count])=>`<button data-tab="${id}" class="detail-tab ${state.tab===id?'active':''}">${label} (${count})</button>`).join('')}</div><div class="panel">${state.tab==='loot'?charLoot(p):state.tab==='rolls'?charRolls(p):state.tab==='reserves'?charReserves(p):charSessions(p)}</div>`;}
@@ -171,14 +158,87 @@ function itemPage(it){if(!it)return empty('Item not found');const winners=[...ne
  <div class="detail-grid"><section>${sect('Who Won This Item?')}<div class="panel card-list">${winners.length?winners.map(w=>`<div class="row-link">${avatar(w.name)}<div class="row-body"><div class="row-title">${navbtn(w.name,'character',w.id)}</div><div class="row-sub">${w.count} recorded award${w.count===1?'':'s'}</div></div><span class="row-arrow">›</span></div>`).join(''):empty('No recorded winners')}</div></section><section>${sect('Acquisition Timeline')}<div class="panel card-list">${it.awards.length?[...it.awards].reverse().map(a=>`<div class="row-link"><span class="avatar">✦</span><div class="row-body"><div class="row-title">${navbtn(a.name,'character',a.characterId)}</div><div class="row-sub">${navbtn(a.sessionName,'session',a.sessionId)} · ${date(a.date)}</div></div>${tag(a.mode)}</div>`).join(''):empty('Not awarded in a recorded session')}</div></section></div>
  ${sect('Every Recorded Attempt')}<div class="panel">${it.rolls.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Raider</th><th>Value</th><th>Category</th><th>Outcome</th><th>Session</th></tr></thead><tbody>${[...it.rolls].reverse().slice(0,150).map(r=>`<tr><td>${navbtn(r.name,'character',r.characterId)}</td><td>${r.value===null?'—':`${r.value} / ${r.max}`}</td><td>${tag(r.mode)}</td><td>${r.won===true?'<span class="tag win">WON</span>':r.won===false?'<span class="tag loss">NOT WON</span>':safe(r.status)}</td><td>${navbtn(r.sessionName,'session',r.sessionId)}</td></tr>`).join('')}</tbody></table></div>`:empty('No contest rolls captured')}</div>`;}
 function currentPage(){if(state.page==='overview')return overview();if(state.page==='characters')return characters();if(state.page==='sessions')return sessions();if(state.page==='items')return items();if(state.page==='rolls')return rolls();if(state.page==='statistics')return statistics();if(state.page==='character')return character(state.records.current);if(state.page==='session')return session(state.records.current);if(state.page==='item')return itemPage(state.records.current);return overview();}
+
+// Forever item metadata fallback. Existing export icon names always take priority.
+// Promise cache deduplicates lookups across characters, loot and historical views.
+// Only visible items are requested; failed lookups never interrupt page navigation.
+const remoteIconCache=new Map();
+const ICON_CACHE_MS=7*24*60*60*1000;
+function trustedIconSource(value){
+ if(typeof value!=='string')return '';
+ const slug=iconFilename(value);
+ if(/^https:\/\//i.test(value)){
+  try{const url=new URL(value);if(/(^|\.)(?:warcraftdb\.com|thewowdb\.com|zamimg\.com|wowhead\.com)$/.test(url.hostname))return url.href;}catch(_){}
+  return '';
+ }
+ return slug?`https://wow.zamimg.com/images/wow/icons/large/${slug}.jpg`:'';
+}
+function iconFromResponse(data){
+ const value=data?.icon??data?.data?.icon??data?.item?.icon??data?.data?.item?.icon;
+ if(typeof value==='string')return trustedIconSource(value);
+ if(value&&typeof value==='object')return trustedIconSource(value.url||value.large||value.src||value.filename||value.name||'');
+ return '';
+}
+async function lookupItemIcon(id){
+ if(remoteIconCache.has(id))return remoteIconCache.get(id);
+ const pending=(async()=>{
+  const storageKey='abyss.itemIcon.v1.'+id;
+  try{const cached=JSON.parse(localStorage.getItem(storageKey)||'null');if(cached&&Date.now()-cached.at<ICON_CACHE_MS)return cached.src||'';}catch(_){}
+  try{
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7500);
+   let result;
+   try{const response=await fetch(`https://forever.warcraftdb.com/api/v1/tooltip/item/${id}`,{signal:controller.signal});if(response.ok)result=await response.json();}
+   finally{clearTimeout(timeout);}
+   const src=iconFromResponse(result);
+   if(src){try{localStorage.setItem(storageKey,JSON.stringify({src,at:Date.now()}));}catch(_){}}
+   return src;
+  }catch(_){return '';}
+ })();
+ remoteIconCache.set(id,pending);
+ return pending;
+}
+// If an exported icon URL is stale, fall back to the live item-ID resolver.
+document.addEventListener('error',event=>{
+ const img=event.target;
+ if(!(img instanceof HTMLImageElement))return;
+ const node=img.closest('.item-art[data-item-icon-id]');
+ if(!node||node.dataset.iconFallback==='1')return;
+ node.dataset.iconFallback='1';img.remove();
+ const id=Number(node.dataset.itemIconId);
+ if(!Number.isSafeInteger(id)||id<=0)return;
+ void lookupItemIcon(id).then(src=>{
+  if(!src||!node.isConnected||node.querySelector('img'))return;
+  const next=document.createElement('img');next.alt='';next.loading='lazy';next.src=src;node.prepend(next);
+ });
+},true);
+let iconObserver=null;
+function hydrateItemIcons(){
+ if(iconObserver){iconObserver.disconnect();iconObserver=null;}
+ const targets=[...document.querySelectorAll('.item-art[data-item-icon-id]')].filter(node=>!node.querySelector('img'));
+ if(!targets.length)return;
+ const hydrate=async node=>{
+  if(node.dataset.iconLoaded)return;
+  node.dataset.iconLoaded='1';
+  const src=await lookupItemIcon(Number(node.dataset.itemIconId));
+  if(!src||!node.isConnected||node.querySelector('img'))return;
+  const image=document.createElement('img');
+  image.alt='';image.loading='lazy';image.decoding='async';
+  image.onerror=()=>{image.remove();};
+  image.src=src;
+  node.prepend(image);
+ };
+ if('IntersectionObserver' in window){
+  iconObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){iconObserver.unobserve(entry.target);void hydrate(entry.target);}},{rootMargin:'240px'});
+  for(const node of targets)iconObserver.observe(node);
+ }else for(const node of targets.slice(0,80))void hydrate(node);
+}
 function refreshWowhead(){requestAnimationFrame(()=>{try{window.WH?.Tooltips?.refreshLinks?.();window.$WowheadPower?.refreshLinks?.();}catch(e){/* external service unavailable; native links remain */}});}
 function render(){el('page-crumb').textContent=routes[state.page]||'THE ARCHIVES';document.title=(routes[state.page]||'Archives')+' · ABYSS Guild Armory';
  for(const b of document.querySelectorAll('.nav-item'))b.classList.toggle('active',b.dataset.page===state.page||((state.page==='character'&&b.dataset.page==='characters')||(state.page==='item'&&b.dataset.page==='items')||(state.page==='session'&&b.dataset.page==='sessions')));
- disposeViewer();
- try{el('main').innerHTML=state.error?`<div class="note">${safe(state.error)}</div>`:currentPage();refreshWowhead();if(state.page==='character'&&state.viewerMode==='3d')void init3D();}catch(err){console.error(err);el('main').innerHTML=`<div class="note">Unable to render this view: ${safe(err.message)}</div>`;}}
+ try{el('main').innerHTML=state.error?`<div class="note">${safe(state.error)}</div>`:currentPage();refreshWowhead();hydrateItemIcons();}catch(err){console.error(err);el('main').innerHTML=`<div class="note">Unable to render this view: ${safe(err.message)}</div>`;}}
 function parseHash(){const h=location.hash.replace(/^#/,'');const m=h.match(/^(overview|characters|sessions|items|rolls|statistics|character|session|item)(?:=(.+))?$/);
  return m?{page:m[1],id:m[2]?decodeURIComponent(m[2]):''}:{page:'overview',id:''};}
-async function route(page,id='',viaHash=false){if(page!==state.page||id!==state.id){state.q='';state.filter='all';state.filter2='all';state.sortKey='';state.sortDir=-1;state.pageNum=0;state.snapshot='';state.tab='loot';state.viewerMode='2d';}
+async function route(page,id='',viaHash=false){if(page!==state.page||id!==state.id){state.q='';state.filter='all';state.filter2='all';state.sortKey='';state.sortDir=-1;state.pageNum=0;state.snapshot='';state.tab='loot';}
  state.page=page;state.id=id||'';state.error='';
  if(!viaHash){const next='#'+page+(id?'='+encodeURIComponent(id):'');if(location.hash!==next)history.pushState(null,'',next);}
  el('sidebar').classList.remove('open');el('mobile-backdrop').classList.remove('open');
@@ -218,9 +278,7 @@ document.addEventListener('click',e=>{
  const step=e.target.closest('[data-page-move]');if(step){state.pageNum+=Number(step.dataset.pageMove);render();return;}
  const tab=e.target.closest('[data-tab]');if(tab){state.tab=tab.dataset.tab;render();return;}
  const snap=e.target.closest('[data-snapshot]');if(snap){state.snapshot=snap.dataset.snapshot;render();return;}
- const retry=e.target.closest('[data-model-retry]');if(retry){render();return;}
- const debug=e.target.closest('[data-model-debug]');if(debug){const description=`ABYSS v1.4 3D viewer\n${lastModelError||'No error recorded'}\nBrowser: ${navigator.userAgent}\nPage: ${location.href}\nViewer asset source: wow.zamimg.com/modelviewer/classic/`;if(navigator.clipboard?.writeText)navigator.clipboard.writeText(description).then(()=>toast('3D diagnostics copied.')).catch(()=>toast('Browser blocked copying diagnostics.'));else toast('Browser does not allow clipboard access.');return;}
- const mode=e.target.closest('[data-model-toggle]');if(mode){state.viewerMode=mode.dataset.modelToggle==='3d'?'3d':'2d';render();return;}
+
 });
 el('main').addEventListener('input',e=>{if(e.target.id!=='search')return;const cursor=e.target.selectionStart;state.q=e.target.value;state.pageNum=0;render();const field=el('search');if(field){field.focus();field.setSelectionRange(cursor,cursor);}});
 el('main').addEventListener('change',e=>{if(e.target.id==='filter-0'){state.filter=e.target.value;state.pageNum=0;if(state.page==='rolls' && state.filter!=='all'){const p=state.characters.find(p=>p.id===state.filter);const load=state.localPreview?Promise.resolve(state.records.localDetail.character.get(p.id)):getJSON(url(p.id,'characters'));load.then(profile=>{state.records.allRolls=profile.rolls;render();}).catch(err=>toast(err.message));}else if(state.page==='rolls'){state.records.allRolls=state.records.rollReport?.recentRolls||[];render();}else render();}
