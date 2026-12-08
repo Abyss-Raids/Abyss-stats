@@ -3,6 +3,7 @@ import {createCatalog} from './catalog.js';
 import {readPlusOneArchive} from './archive-reader.js';
 import {selectArchiveSources} from './archive-imports.js';
 import {normalizeItemMetadata,normalizeIcon,itemMetadataURL} from './item-metadata.js';
+import {enchantDisplayName,normalizeRemoteEnchant} from './enchant-names.js';
 
 const el=id=>document.getElementById(id);
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -137,10 +138,19 @@ function statistics(){const all=state.characters||[],cols=[{label:'Character',ke
  return `${head('THE GUILD IN NUMBERS','Guild Statistics','Sortable, searchable records of participation, awards, and the fortunes of the dice.')}${uiTotals()}<div class="two-column"><section>${sect('Most Awarded')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.awardCount-a.awardCount).slice(0,10).map(p=>({label:p.name,count:p.awardCount,id:p.id})),'character')}</div></section><section>${sect('Raid Attendance')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.sessionCount-a.sessionCount).slice(0,10).map(p=>({label:p.name,count:p.sessionCount,id:p.id})),'character')}</div></section></div>${sect('Complete Raider Ledger')}<div class="panel">${toolbar('Search statistical records by character or class…')}<div class="data-table-wrap"><table class="data-table"><thead><tr>${cols.map(c=>th(c.label,c.key)).join('')}</tr></thead><tbody>${pg.map(p=>`<tr><td>${navbtn(p.name,'character',p.id)}<div class="row-sub">${cls(p.class)}</div></td><td>${p.sessionCount}</td><td>${p.awardCount}</td><td>${p.rollCount}</td><td>${p.rollWins}</td><td>${numFmt(p.averageRoll)}</td><td>${p.reserveCount}</td></tr>`).join('')}</tbody></table>${pg.length?'':empty('No matching raiders')}</div>${paginate(rows.length,pages)}</div>`;}
 function enchantLabel(item){
  if(!item)return '';
- if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '<span class="enchant-unrecorded">Enchant not recorded</span>';
- if(item.enchantID===0)return '<span class="enchant-none">No permanent enchant</span>';
- const name=str(item.enchantName).trim();
- return `<span class="enchant-label">✦ ${safe(name||'Enchant #'+item.enchantID)}</span>`;
+ const id=item.enchantID;
+ if(!Number.isSafeInteger(id)||id<0)return '<span class="enchant-unrecorded">Enchant not recorded</span>';
+ if(id===0)return '<span class="enchant-none">No permanent enchant</span>';
+ // A permanent-enchant effect ID is NOT a spell ID. Never create a spell URL from it.
+ const name=enchantDisplayName(id,item.enchantName),known=!!name;
+ const label=name||'Unidentified enchantment';
+ const text=`✦ <span class="enchant-title">${safe(label)}</span>`;
+ const description=`Permanent enchantment: ${label} (effect ID ${id}). Hover for the equipped item's full tooltip.`;
+ const hover=itemURL(item);
+ // Use the existing Wowhead item tooltip with ench=ID, not a fabricated spell link.
+ return hover
+  ?`<a class="enchant-label enchant-link" href="${hover}" ${wowAttrs(item,false)} data-wh-color-link="false" data-wh-iconize-link="false" target="_blank" rel="noopener noreferrer" title="${safe(description)}" ${known?'':`data-unresolved-enchant="${id}"`}>${text}</a>`
+  :`<span class="enchant-label" title="${safe(description)}" ${known?'':`data-unresolved-enchant="${id}"`}>${text}</span>`;
 }
 function gearSlot(slots,slot){
  const s=slots?.find(r=>r.slot===slot),item=s?.item||null;
@@ -278,10 +288,48 @@ function hydrateItemIcons(){
   for(const node of targets)iconObserver.observe(node);
  }else for(const node of targets.slice(0,80))void hydrate(node);
 }
+// Future Forever enchantments may not yet be in the bundled mapping. The
+// Warcraft DB tooltip endpoint is a *best-effort* fallback; never derive an
+// enchant's name from its unrelated spell ID or parse untrusted tooltip HTML.
+const unknownEnchantCache=new Map();
+const ENCHANT_CACHE_AGE=7*24*60*60*1000;
+async function lookupEnchantName(id){
+ if(unknownEnchantCache.has(id))return unknownEnchantCache.get(id);
+ const job=(async()=>{
+  const key='abyss.enchantName.v1.'+id;
+  try{
+   const cached=JSON.parse(localStorage.getItem(key)||'null');
+   if(cached&&Date.now()-cached.at<ENCHANT_CACHE_AGE&&typeof cached.name==='string'&&cached.name)return cached.name;
+  }catch(_){}
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+  try{
+   const response=await fetch('https://forever.warcraftdb.com/api/v1/tooltip/enchantment/'+id,{signal:controller.signal});
+   if(!response.ok)return '';
+   const name=normalizeRemoteEnchant(await response.json());
+   if(name){try{localStorage.setItem(key,JSON.stringify({name,at:Date.now()}));}catch(_){}}
+   return name;
+  }catch(_){return '';}finally{clearTimeout(timeout);}
+ })();
+ unknownEnchantCache.set(id,job);
+ return job;
+}
+function hydrateEnchantNames(){
+ for(const element of document.querySelectorAll('[data-unresolved-enchant]')){
+  const id=Number(element.dataset.unresolvedEnchant);
+  if(!Number.isSafeInteger(id)||id<=0)continue;
+  void lookupEnchantName(id).then(name=>{
+   if(!name||!element.isConnected)return;
+   const text=element.querySelector('.enchant-title');
+   if(text)text.textContent=name;
+   element.title='Permanent enchantment: '+name+' (effect ID '+id+'). Hover for the equipped item tooltip.';
+   element.removeAttribute('data-unresolved-enchant');
+  });
+ }
+}
 function refreshWowhead(){requestAnimationFrame(()=>{try{window.WH?.Tooltips?.refreshLinks?.();window.$WowheadPower?.refreshLinks?.();}catch(e){/* external service unavailable; native links remain */}});}
 function render(){el('page-crumb').textContent=routes[state.page]||'THE ARCHIVES';document.title=(routes[state.page]||'Archives')+' · ABYSS Guild Armory';
  for(const b of document.querySelectorAll('.nav-item'))b.classList.toggle('active',b.dataset.page===state.page||((state.page==='character'&&b.dataset.page==='characters')||(state.page==='item'&&b.dataset.page==='items')||(state.page==='session'&&b.dataset.page==='sessions')));
- try{el('main').innerHTML=state.error?`<div class="note">${safe(state.error)}</div>`:currentPage();refreshWowhead();hydrateItemIcons();}catch(err){console.error(err);el('main').innerHTML=`<div class="note">Unable to render this view: ${safe(err.message)}</div>`;}}
+ try{el('main').innerHTML=state.error?`<div class="note">${safe(state.error)}</div>`:currentPage();hydrateEnchantNames();refreshWowhead();hydrateItemIcons();}catch(err){console.error(err);el('main').innerHTML=`<div class="note">Unable to render this view: ${safe(err.message)}</div>`;}}
 function parseHash(){const h=location.hash.replace(/^#/,'');const m=h.match(/^(overview|characters|sessions|items|rolls|statistics|character|session|item)(?:=(.+))?$/);
  return m?{page:m[1],id:m[2]?decodeURIComponent(m[2]):''}:{page:'overview',id:''};}
 async function route(page,id='',viaHash=false){if(page!==state.page||id!==state.id){state.q='';state.filter='all';state.filter2='all';state.sortKey='';state.sortDir=-1;state.pageNum=0;state.snapshot='';state.tab='loot';}
