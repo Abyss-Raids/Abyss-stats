@@ -185,11 +185,11 @@ function applyItemMetadata(id,metadata){
  const source=state.itemMap.get(String(id));
  if(source){
   if((source.quality===null||source.quality===undefined)&&metadata.quality!==null)source.quality=metadata.quality;
-  if(/^Item #\\d+$/.test(String(source.name||''))&&metadata.name)source.name=metadata.name;
+  if(/^Item #\d+$/.test(String(source.name||''))&&metadata.name)source.name=metadata.name;
  }
  for(const node of document.querySelectorAll('[data-item-icon-id="'+id+'"],[data-item-meta-id="'+id+'"]')){
-  if(metadata.quality!==null&&!node.classList.toString().match(/\\bq[0-7]\\b/))node.classList.add('q'+metadata.quality);
-  if(node.classList.contains('item-text')&&/^Item #\\d+$/.test(node.textContent.trim())&&metadata.name)node.textContent=metadata.name;
+  if(metadata.quality!==null&&!node.classList.toString().match(/\bq[0-7]\b/))node.classList.add('q'+metadata.quality);
+  if(node.classList.contains('item-text')&&/^Item #\d+$/.test(node.textContent.trim())&&metadata.name)node.textContent=metadata.name;
   if(node.classList.contains('item-art')&&metadata.iconUrl&&!node.querySelector('img')){
    const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=metadata.iconUrl;node.prepend(img);
   }
