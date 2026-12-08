@@ -1,5 +1,6 @@
 import {assemble, unwrapImports} from './parser.js';
 import {createCatalog} from './catalog.js';
+import {normalizeItemMetadata,itemMetadataURL} from './item-metadata.js';
 
 const el=id=>document.getElementById(id);
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -50,7 +51,7 @@ const url=(v,kind)=>`data/${kind}/${encodeURIComponent(v)}.json`;
 function contextItem(item){if(!item)return null;const meta=state.itemMap.get(String(item.id));return meta?{...item,name:meta.name||item.name,quality:meta.quality??item.quality,icon:meta.icon||item.icon}:item;}
 function iconFilename(icon){const base=str(icon).replaceAll('\\','/').split('/').pop().replace(/\.(jpg|png|blp|jpeg|tga)$/i,'').toLowerCase();return /^[a-z0-9_]+$/.test(base)&&/[a-z]/.test(base)?base:'';}
 function itemURL(item){return Number.isSafeInteger(Number(item?.id))&&Number(item.id)>0?`https://www.wowhead.com/forever/item=${Number(item.id)}`:'';}
-function quality(item){const q=Number(item?.quality);return Number.isInteger(q)&&q>=0&&q<=5?`q${q}`:'';}
+function quality(item){if(item?.quality===null||item?.quality===undefined||item?.quality==='')return '';const q=Number(item.quality);return Number.isInteger(q)&&q>=0&&q<=7?`q${q}`:'';}
 function wowAttrs(item,iconize=false){const ench=Number.isSafeInteger(item?.enchantID)&&item.enchantID>0?`&amp;ench=${item.enchantID}`:'';return itemURL(item)?`data-wowhead="item=${Number(item.id)}&amp;domain=forever${ench}" data-wh-iconize-link="false"`:'';}
 function art(it,style=''){
  const item=contextItem(it)||{},name=safe(item.name||'Unknown item');
@@ -60,7 +61,7 @@ function art(it,style=''){
  const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item)} data-wh-rename-link="false"`:'href="#" role="img"';
  return `<a class="item-art ${quality(item)} ${style}" ${attrs} ${needsLookup?`data-item-icon-id="${id}"`:''} aria-label="${name}${href?' — view on Wowhead Forever':''}">${content}</a>`;
 }
-function itemLabel(it){const item=contextItem(it)||{};return itemURL(item)?`<a class="item-text ${quality(item)}" href="${itemURL(item)}" ${wowAttrs(item,false)} target="_blank" rel="noopener noreferrer">${safe(item.name||'Unknown item')}</a>`:`<span class="item-text ${quality(item)}">${safe(item.name||'Unknown item')}</span>`;}
+function itemLabel(it){const item=contextItem(it)||{};const valid=Number.isSafeInteger(Number(item.id))&&Number(item.id)>0;return itemURL(item)?`<a class="item-text ${quality(item)}" ${valid?`data-item-meta-id="${Number(item.id)}"`:''} href="${itemURL(item)}" ${wowAttrs(item,false)} target="_blank" rel="noopener noreferrer">${safe(item.name||'Unknown item')}</a>`:`<span class="item-text ${quality(item)}">${safe(item.name||'Unknown item')}</span>`;}
 function itemLine(item,sub='',large=false){return `<div class="item-line">${art(item,large?'large':'')}<div><div class="row-title">${itemLabel(item)}</div>${sub?`<div class="row-sub">${sub}</div>`:''}</div></div>`;}
 function avatar(name,size=''){return `<span class="avatar ${size}">${safe(str(name).slice(0,1).toUpperCase())}</span>`;}
 function cls(v){return `<span class="class-badge class-${classToken(v)}">${safe(className(v))}</span>`;}
@@ -179,18 +180,34 @@ function iconFromResponse(data){
  if(value&&typeof value==='object')return trustedIconSource(value.url||value.large||value.src||value.filename||value.name||'');
  return '';
 }
+function applyItemMetadata(id,metadata){
+ // Exports remain the authority; remote records fill only missing quality/name.
+ const source=state.itemMap.get(String(id));
+ if(source){
+  if((source.quality===null||source.quality===undefined)&&metadata.quality!==null)source.quality=metadata.quality;
+  if(/^Item #\d+$/.test(String(source.name||''))&&metadata.name)source.name=metadata.name;
+ }
+ for(const node of document.querySelectorAll('[data-item-icon-id="'+id+'"],[data-item-meta-id="'+id+'"]')){
+  if(metadata.quality!==null&&!node.classList.toString().match(/\bq[0-7]\b/))node.classList.add('q'+metadata.quality);
+  if(node.classList.contains('item-text')&&/^Item #\d+$/.test(node.textContent.trim())&&metadata.name)node.textContent=metadata.name;
+  if(node.classList.contains('item-art')&&metadata.iconUrl&&!node.querySelector('img')){
+   const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=metadata.iconUrl;node.prepend(img);
+  }
+ }
+}
 async function lookupItemIcon(id){
  if(remoteIconCache.has(id))return remoteIconCache.get(id);
  const pending=(async()=>{
-  const storageKey='abyss.itemIcon.v1.'+id;
-  try{const cached=JSON.parse(localStorage.getItem(storageKey)||'null');if(cached&&Date.now()-cached.at<ICON_CACHE_MS)return cached.src||'';}catch(_){}
+  const storageKey='abyss.itemMeta.v2.'+id;
+  try{const cached=JSON.parse(localStorage.getItem(storageKey)||'null');if(cached&&Date.now()-cached.at<ICON_CACHE_MS){applyItemMetadata(id,{iconUrl:cached.src||'',quality:cached.quality??null,name:cached.name||''});return cached.src||'';}}catch(_){}
   try{
    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7500);
    let result;
-   try{const response=await fetch(`https://forever.warcraftdb.com/api/v1/tooltip/item/${id}`,{signal:controller.signal});if(response.ok)result=await response.json();}
+   try{const response=await fetch(itemMetadataURL(id),{signal:controller.signal});if(response.ok)result=await response.json();}
    finally{clearTimeout(timeout);}
-   const src=iconFromResponse(result);
-   if(src){try{localStorage.setItem(storageKey,JSON.stringify({src,at:Date.now()}));}catch(_){}}
+   const meta=normalizeItemMetadata(result);const src=meta.iconUrl;
+   if(src||meta.quality!==null){try{localStorage.setItem(storageKey,JSON.stringify({src,quality:meta.quality,name:meta.name,at:Date.now()}));}catch(_){}}
+   applyItemMetadata(id,meta);
    return src;
   }catch(_){return '';}
  })();
