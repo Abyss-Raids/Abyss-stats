@@ -7,6 +7,8 @@ import {fileURLToPath} from 'node:url';
 import {assemble, unwrapImports, normalizeSource} from '../assets/parser.js';
 import {createCatalog} from '../assets/catalog.js';
 import {enrichItemMetadata} from './resolve-item-metadata.mjs';
+import {readPlusOneArchive} from '../assets/archive-reader.js';
+import {selectArchiveSources} from '../assets/archive-imports.js';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const dir=path.join(repo,'raid-exports');
 const dist=path.join(repo,'dist');
@@ -19,7 +21,7 @@ async function gather(root){
    const full=path.join(p,ent.name);
    if(ent.isSymbolicLink())throw Error(`Symlinks prohibited in raid-exports: ${full}`);
    if(ent.isDirectory())await walk(full);
-   else if(ent.isFile() && ent.name.toLowerCase().endsWith('.json'))out.push(full);
+   else if(ent.isFile() && /\.(json|lua)$/i.test(ent.name))out.push(full);
  }}
  await walk(root);return out.sort();
 }
@@ -33,12 +35,21 @@ function recognized(v){
 }
 export async function build(){
  await fs.mkdir(dir,{recursive:true});
- const paths=await gather(dir); const seen=new Set(), sources=[];let duplicates=0,bytes=0;
+ const paths=await gather(dir); const seen=new Set(), sources=[],archiveRecords=[];let duplicates=0,bytes=0,archiveFiles=0;
  for(const file of paths){
   const rel=path.relative(dir,file).replaceAll(path.sep,'/');const stat=await fs.stat(file);
   if(stat.size>LIMIT_FILE)throw Error(`${rel}: file exceeds 32 MiB upload safeguard`);
   bytes+=stat.size;if(bytes>LIMIT_COMBINED)throw Error('Exports exceed the 900 MiB safeguard; review archive size before deployment.');
-  let raw;try{raw=JSON.parse(await fs.readFile(file,'utf8'));}catch(e){throw Error(`${rel}: invalid JSON (${e.message})`);}
+  const fileText=await fs.readFile(file,'utf8');
+  if(/\.lua$/i.test(file)){
+   archiveFiles++;
+   try{
+    const rows=readPlusOneArchive(fileText);
+    for(const row of rows)archiveRecords.push({...row,sourceName:rel});
+   }catch(e){throw Error(`${rel}: invalid PlusOneArchive.lua (${e.message})`);}
+   continue;
+  }
+  let raw;try{raw=JSON.parse(fileText);}catch(e){throw Error(`${rel}: invalid JSON (${e.message})`);}
   let imports;try{imports=unwrapImports(raw,rel);}catch(e){throw Error(`${rel}: not a PlusOne export (${e.message})`);}
   if(!imports.length)throw Error(`${rel}: archive contains no sources`);
   for(const source of imports){
@@ -54,7 +65,10 @@ export async function build(){
  const overrideFile=path.join(repo,'data','item-overrides.json');
  try{overrides=JSON.parse(await fs.readFile(overrideFile,'utf8'));if(!overrides||typeof overrides!=='object'||Array.isArray(overrides))throw Error('Expected object');}
  catch(e){if(e.code!=='ENOENT')throw Error(`data/item-overrides.json: ${e.message}`);}
- const data=assemble(sources);
+ let authoritativeSources;
+ try{authoritativeSources=selectArchiveSources(archiveRecords);}
+ catch(e){throw Error('Cumulative PlusOne archive: '+e.message);}
+ const data=assemble(sources,{authoritativeSources});
  const generatedAt=new Date().toISOString();
  let catalog=createCatalog(data,{generatedAt,overrides});
  let metadataDiagnostics=null;
@@ -81,7 +95,7 @@ export async function build(){
  await fs.copyFile(path.join(repo,'index.html'),path.join(temp,'index.html'));
   try { await fs.copyFile(path.join(repo,'404.html'),path.join(temp,'404.html')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
- for(const asset of ['site.js','site.css','catalog.js','parser.js','item-metadata.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
  await fs.writeFile(path.join(temp,'.nojekyll'),'');
  // Raw exports remain in raid-exports within Git. Do not duplicate them into the public site.
  // Legacy PlusOne web-archive-v1 inputs are still recognized by unwrapImports.
@@ -97,13 +111,14 @@ export async function build(){
  const unresolved=catalog.itemIndex.filter(i=>!String(i.icon||'').trim());
  await write('data/diagnostics.json',{generatedAt,sourceFiles:paths.length,sources:sources.length,originalBytes:bytes,
    publishedCharacters:catalog.characters.length,publishedSessions:catalog.sessIndex.length,distinctItems:catalog.itemIndex.length,
+   cumulativeLuaFiles:archiveFiles,selectedArchiveSessions:authoritativeSources.length,
    missingExportedIconSlugs:unresolved.length,missingIconExamples:unresolved.slice(0,50).map(i=>({id:i.id,name:i.name})),
    metadataResolution:metadataDiagnostics,missingQuality:catalog.itemIndex.filter(i=>i.quality===null).length,
    note:'Missing icon slug does not guarantee Wowhead cannot render an icon at runtime; provider support must be browser-verified.'});
  let total=0;async function sizeWalk(p){for(const e of await fs.readdir(p,{withFileTypes:true})){const f=path.join(p,e.name);if(e.isDirectory())await sizeWalk(f);else total+=(await fs.stat(f)).size;}}await sizeWalk(temp);
  if(total>MAX_OUTPUT){await fs.rm(temp,{recursive:true,force:true});throw Error(`Generated data ${total} bytes exceeds safety threshold. Split published data before deploying.`);}
  await fs.rm(dist,{recursive:true,force:true});await fs.rename(temp,dist);
- console.log(`PASS: ${paths.length} JSON file(s), ${sources.length} distinct source(s), ${duplicates} duplicate(s) skipped`);
+ console.log(`PASS: ${paths.length} export file(s), ${sources.length} distinct JSON source(s), ${archiveFiles} Lua archive file(s), ${authoritativeSources.length} authoritative archive session(s), ${duplicates} duplicate(s) skipped`);
  console.log(`PASS: ${data.sessions.length} raid session(s), ${data.entries.length} awards, ${data.players.length} raider(s), ${data.sessions.reduce((n,s)=>n+s.softRes.length,0)} soft-reserve slots`);
  console.log(`PASS: ${catalog.characters.length} indexed characters, ${catalog.itemIndex.length} distinct items, ${unresolved.filter(i=>!i.iconUrl).length} without icon assets, ${catalog.itemIndex.filter(i=>i.quality===null).length} without rarity`);
  console.log(`PASS: site output ${Math.round(total/1024)} KiB written to ${dist}`);
