@@ -434,12 +434,30 @@ export function normalizeSource(source) {
     };
   });
 }
-export function assemble(sources) {
+// A cumulative PlusOneArchive is authoritative for an exact explicit session ID.
+// Legacy JSON without an exact ID continues to use the original union/upsert
+// behavior. Multi-session JSON wrappers are filtered after normalization, one
+// session at a time, so unrelated historical records remain intact.
+export function assemble(sources,{authoritativeSources=[]}={}) {
   const unique=[...new Map(sources.filter(s=>isObj(s)&&isObj(s.payload)).map(s=>[s.id,s])).values()];
+  const archiveSources=[...new Map(authoritativeSources.filter(s=>isObj(s)&&isObj(s.payload)).map(s=>[s.id,s])).values()];
+  const sessionIdKeys=['sessionId','sessionID','raidId','raidID','guid','id'];
+  const explicitId=session=>str(pick(session.raw,sessionIdKeys)).trim();
+  const archiveSessions=archiveSources.flatMap(normalizeSource);
+  const authority=new Map();
+  for(const session of archiveSessions){
+    const id=explicitId(session);
+    if(!id||id!==session.rawId)throw Error('Cumulative archive session has no explicit matching ID: '+session.name);
+    if(authority.has(id))throw Error('Duplicate authoritative archive session ID: '+id);
+    authority.set(id,session);
+  }
   const sessionMap=new Map();
   for(const session of unique.flatMap(normalizeSource)){
+    // Do not resurrect removed awards or equipment from historical JSON.
+    if(authority.has(explicitId(session)))continue;
     const previous=sessionMap.get(session.id);sessionMap.set(session.id,previous?mergeNewSession(previous,session):session);
   }
+  for(const session of authority.values())sessionMap.set(session.id,session);
   const sessions=[...sessionMap.values()].sort((a,b)=>((b.start||'').localeCompare(a.start||''))||a.name.localeCompare(b.name));
   const allEntries=sessions.flatMap(session=>session.entries.map(entry=>({...entry,sessionId:session.id,sessionName:session.name,sessionStart:session.start})));
   const allRolls=sessions.flatMap(session=>session.rollEvents.flatMap(round=>round.rolls.map(r=>({...r,roundId:round.id,sessionId:session.id,sessionName:session.name,sessionStart:session.start}))));
@@ -467,6 +485,6 @@ export function assemble(sources) {
     if(!p){p={name:roll.player,sessionIds:new Set(),awards:[],reserves:[],rolls:[],memberRecords:[],plusOnes:[]};playerMap.set(key,p);}
     p.sessionIds.add(roll.sessionId);p.rolls.push(roll);
   }
-  return {sources:unique,sessions,entries:allEntries,rolls:allRolls,players:[...playerMap.values()].sort((a,b)=>b.awards.length-a.awards.length||a.name.localeCompare(b.name))};
+  return {sources:[...unique,...archiveSources],sessions,entries:allEntries,rolls:allRolls,players:[...playerMap.values()].sort((a,b)=>b.awards.length-a.awards.length||a.name.localeCompare(b.name))};
 }
 export function publishedArchive(sources){return {format:ARCHIVE_FORMAT,generatedAt:new Date().toISOString(),sources:sources.map(s=>({id:s.id,name:s.name,importedAt:s.importedAt,payload:s.payload}))};}

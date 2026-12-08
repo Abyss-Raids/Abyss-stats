@@ -1,5 +1,7 @@
 import {assemble, unwrapImports} from './parser.js';
 import {createCatalog} from './catalog.js';
+import {readPlusOneArchive} from './archive-reader.js';
+import {selectArchiveSources} from './archive-imports.js';
 import {normalizeItemMetadata,normalizeIcon,itemMetadataURL} from './item-metadata.js';
 
 const el=id=>document.getElementById(id);
@@ -306,16 +308,39 @@ async function init(){
   const h=parseHash();await route(h.page,h.id,true);
  }catch(e){state.error=`Could not load the published archive (${e.message}). Build with npm run build and serve the dist folder over HTTP.`;render();}
 }
-async function loadPreview(files){const imports=[];for(const f of files){if(!/\.json$/i.test(f.name)){toast('JSON files only.');continue;}if(f.size>32*1024*1024){toast(`${f.name} exceeds 32 MB.`);continue;}
- try{imports.push(...unwrapImports(JSON.parse(await f.text()),f.name));}catch(e){toast(`${f.name}: ${e.message}`);}}
- if(!imports.length)return;
- try{const built=createCatalog(assemble(imports),{generatedAt:new Date().toISOString()});state.records.localChars=built.characters;state.records.localRollReport=built.rollReport;
-  state.records.localDetail={character:new Map(built.characters.map(v=>[v.id,v])),session:new Map(built.sessionRecords.map(v=>[v.id,v])),item:new Map(built.itemRecords.map(v=>[v.key,v]))};
-  state.localPreview=true;state.records.allRolls=null;state.characters=built.characterIndex;state.sessions=built.sessIndex;state.items=built.itemIndex;state.overview=built.overview;
-  state.itemMap=new Map(built.itemIndex.filter(i=>i.id).map(i=>[String(i.id),i]));el('clear-preview').hidden=false;el('archive-status').textContent='LOCAL PREVIEW · NOT PUBLISHED';
-  await route('overview');toast(`${imports.length} export(s) loaded for local preview only.`);
- }catch(e){console.error(e);toast('Could not read this export: '+e.message);}
+async function loadPreview(files){
+ // Treat selected files as one atomic local preview. A malformed archive must
+ // not silently publish a partial view of only the other selected files.
+ if(!files.length)return;
+ const imports=[],archiveRows=[];
+ try{
+  for(const f of files){
+   if(!/\.(json|lua)$/i.test(f.name))throw Error(f.name+': only JSON or PlusOneArchive.lua files are supported');
+   if(f.size>32*1024*1024)throw Error(f.name+': file exceeds the 32 MiB limit');
+   const text=await f.text();
+   if(/\.lua$/i.test(f.name)){
+    for(const row of readPlusOneArchive(text))archiveRows.push({...row,sourceName:f.name});
+   }else{
+    imports.push(...unwrapImports(JSON.parse(text),f.name));
+   }
+  }
+  const authoritativeSources=selectArchiveSources(archiveRows);
+  const built=createCatalog(assemble(imports,{authoritativeSources}),{generatedAt:new Date().toISOString()});
+  state.records.localChars=built.characters;
+  state.records.localRollReport=built.rollReport;
+  state.records.localDetail={character:new Map(built.characters.map(v=>[v.id,v])),
+   session:new Map(built.sessionRecords.map(v=>[v.id,v])),
+   item:new Map(built.itemRecords.map(v=>[v.key,v]))};
+  state.localPreview=true;state.records.allRolls=null;
+  state.characters=built.characterIndex;state.sessions=built.sessIndex;
+  state.items=built.itemIndex;state.overview=built.overview;
+  state.itemMap=new Map(built.itemIndex.filter(i=>i.id).map(i=>[String(i.id),i]));
+  el('clear-preview').hidden=false;el('archive-status').textContent='LOCAL PREVIEW · NOT PUBLISHED';
+  await route('overview');
+  toast(files.length+' file(s) previewed locally · '+built.sessIndex.length+' session(s)');
+ }catch(e){console.error('Local preview validation failed:',e);toast('Preview rejected: '+e.message);}
 }
+
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-page]');if(b){e.preventDefault();route(b.dataset.page,b.dataset.id||'');return;}
  const s=e.target.closest('[data-sort]');if(s){const k=s.dataset.sort;if(state.sortKey===k)state.sortDir=-state.sortDir;else{state.sortKey=k;state.sortDir=k==='name'?1:-1;}state.pageNum=0;render();return;}
