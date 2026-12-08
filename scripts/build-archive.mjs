@@ -6,6 +6,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assemble, unwrapImports, normalizeSource} from '../assets/parser.js';
 import {createCatalog} from '../assets/catalog.js';
+import {enrichItemMetadata} from './resolve-item-metadata.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const dir=path.join(repo,'raid-exports');
 const dist=path.join(repo,'dist');
@@ -55,7 +56,24 @@ export async function build(){
  catch(e){if(e.code!=='ENOENT')throw Error(`data/item-overrides.json: ${e.message}`);}
  const data=assemble(sources);
  const generatedAt=new Date().toISOString();
- const catalog=createCatalog(data,{generatedAt,overrides});
+ let catalog=createCatalog(data,{generatedAt,overrides});
+ let metadataDiagnostics=null;
+ if(process.env.ABYSS_RESOLVE_ITEMS==='1'){
+  // Resolve the same item ID once for the entire archive. Preserve explicit
+  // site overrides and the original JSON history unchanged.
+  const missing=catalog.itemIndex.filter(item=>Number.isSafeInteger(item.id)&&item.id>0&&(!item.icon&&!item.iconUrl||item.quality===null));
+  const outcome=await enrichItemMetadata(missing,{
+   cacheFile:path.join(repo,'.cache','forever-item-metadata-v1.json'),
+   log:message=>console.log(message)
+  });
+  metadataDiagnostics={requested:outcome.requested,iconLookups:outcome.resolvedIcon,qualityLookups:outcome.resolvedQuality};
+  const found={};
+  for(const [id,item] of outcome.metadata){
+   found[id]={icon:item.icon,iconUrl:item.iconUrl,quality:item.quality,name:item.name};
+  }
+  overrides={...found,...overrides};
+  catalog=createCatalog(data,{generatedAt,overrides});
+ }
  // Validate and create candidate output before replacing the previous build.
  const temp=path.join(repo,'dist-next');await fs.rm(temp,{recursive:true,force:true});
  const write=async(relative,object)=>{const dest=path.join(temp,relative);await fs.mkdir(path.dirname(dest),{recursive:true});await fs.writeFile(dest,JSON.stringify(object)+'\n');};
@@ -80,13 +98,14 @@ export async function build(){
  await write('data/diagnostics.json',{generatedAt,sourceFiles:paths.length,sources:sources.length,originalBytes:bytes,
    publishedCharacters:catalog.characters.length,publishedSessions:catalog.sessIndex.length,distinctItems:catalog.itemIndex.length,
    missingExportedIconSlugs:unresolved.length,missingIconExamples:unresolved.slice(0,50).map(i=>({id:i.id,name:i.name})),
+   metadataResolution:metadataDiagnostics,missingQuality:catalog.itemIndex.filter(i=>i.quality===null).length,
    note:'Missing icon slug does not guarantee Wowhead cannot render an icon at runtime; provider support must be browser-verified.'});
  let total=0;async function sizeWalk(p){for(const e of await fs.readdir(p,{withFileTypes:true})){const f=path.join(p,e.name);if(e.isDirectory())await sizeWalk(f);else total+=(await fs.stat(f)).size;}}await sizeWalk(temp);
  if(total>MAX_OUTPUT){await fs.rm(temp,{recursive:true,force:true});throw Error(`Generated data ${total} bytes exceeds safety threshold. Split published data before deploying.`);}
  await fs.rm(dist,{recursive:true,force:true});await fs.rename(temp,dist);
  console.log(`PASS: ${paths.length} JSON file(s), ${sources.length} distinct source(s), ${duplicates} duplicate(s) skipped`);
  console.log(`PASS: ${data.sessions.length} raid session(s), ${data.entries.length} awards, ${data.players.length} raider(s), ${data.sessions.reduce((n,s)=>n+s.softRes.length,0)} soft-reserve slots`);
- console.log(`PASS: ${catalog.characters.length} indexed characters, ${catalog.itemIndex.length} distinct items, ${unresolved.length} without exported icon slugs`);
+ console.log(`PASS: ${catalog.characters.length} indexed characters, ${catalog.itemIndex.length} distinct items, ${unresolved.filter(i=>!i.iconUrl).length} without icon assets, ${catalog.itemIndex.filter(i=>i.quality===null).length} without rarity`);
  console.log(`PASS: site output ${Math.round(total/1024)} KiB written to ${dist}`);
  return {sources:sources.length,sessions:catalog.sessIndex.length,characters:catalog.characters.length,items:catalog.itemIndex.length};
 }

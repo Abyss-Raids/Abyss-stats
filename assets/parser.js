@@ -350,7 +350,8 @@ function rosterAndGear(session,root) {
     const slots=gear?gearSlotNames.map((label,i)=>{const slot=i+1;const raw=occupied.get(slot)||{slot,empty:true};
       const parsed=raw.empty===false?parseItem(raw):null;
       const enchant=parsed?parseGearEnchantment(raw):null;
-      const item=parsed?{...parsed,...enchant}:null;
+      const rawEnchantName=raw.enchantName??raw.enchantLabel??raw.enchant?.name??'';
+      const item=parsed?{...parsed,...enchant,enchantName:typeof rawEnchantName==='string'?rawEnchantName.slice(0,160):''}:null;
       return {slot,label,empty:raw.empty!==false,item,raw};}):[];
     const identity=characterIdentity(record.roster,gear);
     return {...record,...identity,gear:gear?{capturedAt:readDate(gear.capturedAt),captureMethod:str(gear.captureMethod),

@@ -1,6 +1,6 @@
 import {assemble, unwrapImports} from './parser.js';
 import {createCatalog} from './catalog.js';
-import {normalizeItemMetadata,itemMetadataURL} from './item-metadata.js';
+import {normalizeItemMetadata,normalizeIcon,itemMetadataURL} from './item-metadata.js';
 
 const el=id=>document.getElementById(id);
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -48,17 +48,17 @@ let toastTimer;
 function toast(message){const box=el('toast');box.textContent=message;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),4500);}
 async function getJSON(path){if(cache.has(path))return cache.get(path);const p=fetch(path,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}: ${path}`);return r.json();});cache.set(path,p);try{return await p;}catch(e){cache.delete(path);throw e;}}
 const url=(v,kind)=>`data/${kind}/${encodeURIComponent(v)}.json`;
-function contextItem(item){if(!item)return null;const meta=state.itemMap.get(String(item.id));return meta?{...item,name:meta.name||item.name,quality:meta.quality??item.quality,icon:meta.icon||item.icon}:item;}
+function contextItem(item){if(!item)return null;const meta=state.itemMap.get(String(item.id));return meta?{...item,name:meta.name||item.name,quality:meta.quality??item.quality,icon:meta.icon||item.icon,iconUrl:meta.iconUrl||item.iconUrl}:item;}
 function iconFilename(icon){const base=str(icon).replaceAll('\\','/').split('/').pop().replace(/\.(jpg|png|blp|jpeg|tga)$/i,'').toLowerCase();return /^[a-z0-9_]+$/.test(base)&&/[a-z]/.test(base)?base:'';}
 function itemURL(item){return Number.isSafeInteger(Number(item?.id))&&Number(item.id)>0?`https://www.wowhead.com/forever/item=${Number(item.id)}`:'';}
 function quality(item){if(item?.quality===null||item?.quality===undefined||item?.quality==='')return '';const q=Number(item.quality);return Number.isInteger(q)&&q>=0&&q<=7?`q${q}`:'';}
-function wowAttrs(item,iconize=false){const ench=Number.isSafeInteger(item?.enchantID)&&item.enchantID>0?`&amp;ench=${item.enchantID}`:'';return itemURL(item)?`data-wowhead="item=${Number(item.id)}&amp;domain=forever${ench}" data-wh-iconize-link="false"`:'';}
+function wowAttrs(item,iconize=false){const ench=Number.isSafeInteger(item?.enchantID)&&item.enchantID>0?`&amp;ench=${item.enchantID}`:'';return itemURL(item)?`data-wowhead="item=${Number(item.id)}&amp;domain=forever${ench}" data-wh-iconize-link="${iconize?'true':'false'}" ${iconize?'data-wh-icon-size="large"':''}`:'';}
 function art(it,style=''){
  const item=contextItem(it)||{},name=safe(item.name||'Unknown item');
- const src=iconFilename(item.icon),href=itemURL(item),id=Number(item.id);
- const needsLookup=Number.isSafeInteger(id)&&id>0;
- const content=(src?`<img loading="lazy" decoding="async" alt="" src="https://wow.zamimg.com/images/wow/icons/large/${src}.jpg" onerror="this.remove()">`:'')+`<span class="placeholder" aria-hidden="true">✧</span>`;
- const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item)} data-wh-rename-link="false"`:'href="#" role="img"';
+ const slug=iconFilename(item.icon),direct=normalizeIcon(item.iconUrl)|| (slug?`https://wow.zamimg.com/images/wow/icons/large/${slug}.jpg`:'');
+ const href=itemURL(item),id=Number(item.id),needsLookup=Number.isSafeInteger(id)&&id>0;
+ const content=(direct?`<img loading="lazy" decoding="async" alt="" src="${safe(direct)}" onerror="this.remove()">`:'')+'<span class="placeholder" aria-hidden="true">✧</span>';
+ const attrs=href?`href="${href}" target="_blank" rel="noopener noreferrer" ${wowAttrs(item,!direct)} data-wh-rename-link="false"`:'href="#" role="img"';
  return `<a class="item-art ${quality(item)} ${style}" ${attrs} ${needsLookup?`data-item-icon-id="${id}"`:''} aria-label="${name}${href?' — view on Wowhead Forever':''}">${content}</a>`;
 }
 function itemLabel(it){const item=contextItem(it)||{};const valid=Number.isSafeInteger(Number(item.id))&&Number(item.id)>0;return itemURL(item)?`<a class="item-text ${quality(item)}" ${valid?`data-item-meta-id="${Number(item.id)}"`:''} href="${itemURL(item)}" ${wowAttrs(item,false)} target="_blank" rel="noopener noreferrer">${safe(item.name||'Unknown item')}</a>`:`<span class="item-text ${quality(item)}">${safe(item.name||'Unknown item')}</span>`;}
@@ -123,9 +123,11 @@ function statistics(){const all=state.characters||[],cols=[{label:'Character',ke
  const rows=sortData(all.filter(p=>matches(p.name,p.class,p.race)),'awardCount',-1),{rows:pg,pages}=pageSlice(rows);
  return `${head('THE GUILD IN NUMBERS','Guild Statistics','Sortable, searchable records of participation, awards, and the fortunes of the dice.')}${uiTotals()}<div class="two-column"><section>${sect('Most Awarded')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.awardCount-a.awardCount).slice(0,10).map(p=>({label:p.name,count:p.awardCount,id:p.id})),'character')}</div></section><section>${sect('Raid Attendance')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.sessionCount-a.sessionCount).slice(0,10).map(p=>({label:p.name,count:p.sessionCount,id:p.id})),'character')}</div></section></div>${sect('Complete Raider Ledger')}<div class="panel">${toolbar('Search statistical records by character or class…')}<div class="data-table-wrap"><table class="data-table"><thead><tr>${cols.map(c=>th(c.label,c.key)).join('')}</tr></thead><tbody>${pg.map(p=>`<tr><td>${navbtn(p.name,'character',p.id)}<div class="row-sub">${cls(p.class)}</div></td><td>${p.sessionCount}</td><td>${p.awardCount}</td><td>${p.rollCount}</td><td>${p.rollWins}</td><td>${numFmt(p.averageRoll)}</td><td>${p.reserveCount}</td></tr>`).join('')}</tbody></table>${pg.length?'':empty('No matching raiders')}</div>${paginate(rows.length,pages)}</div>`;}
 function enchantLabel(item){
- if(!item||item.enchantID===null||item.enchantID===undefined)return '';
- if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '';
- return item.enchantID===0?'<span class="enchant-none">No permanent enchant</span>':`<span class="enchant-label">✦ Enchant #${item.enchantID}</span>`;
+ if(!item)return '';
+ if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '<span class="enchant-unrecorded">Enchant not recorded</span>';
+ if(item.enchantID===0)return '<span class="enchant-none">No permanent enchant</span>';
+ const name=str(item.enchantName).trim();
+ return `<span class="enchant-label">✦ ${safe(name||'Enchant #'+item.enchantID)}</span>`;
 }
 function gearSlot(slots,slot){
  const s=slots?.find(r=>r.slot===slot),item=s?.item||null;
@@ -198,14 +200,27 @@ function applyItemMetadata(id,metadata){
 async function lookupItemIcon(id){
  if(remoteIconCache.has(id))return remoteIconCache.get(id);
  const pending=(async()=>{
-  const storageKey='abyss.itemMeta.v2.'+id;
+  const storageKey='abyss.itemMeta.v3.'+id;
   try{const cached=JSON.parse(localStorage.getItem(storageKey)||'null');if(cached&&Date.now()-cached.at<ICON_CACHE_MS){applyItemMetadata(id,{iconUrl:cached.src||'',quality:cached.quality??null,name:cached.name||''});return cached.src||'';}}catch(_){}
   try{
    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7500);
-   let result;
-   try{const response=await fetch(itemMetadataURL(id),{signal:controller.signal});if(response.ok)result=await response.json();}
-   finally{clearTimeout(timeout);}
-   const meta=normalizeItemMetadata(result);const src=meta.iconUrl;
+   let meta={iconUrl:'',quality:null,name:''};
+   const endpoints=[
+    itemMetadataURL(id),
+    'https://thewowdb.com/api/v1/tooltip/forever/item/'+id,
+    'https://umbralmarket.com/api/forever/v1/item/'+id+'/tooltip'
+   ];
+   try{
+    for(const endpoint of endpoints){
+     let candidate=null;
+     try{const response=await fetch(endpoint,{signal:controller.signal});if(response.ok)candidate=normalizeItemMetadata(await response.json());}catch(_){}
+     if(candidate){
+      meta={iconUrl:meta.iconUrl||candidate.iconUrl,quality:meta.quality??candidate.quality,name:meta.name||candidate.name};
+     }
+     if(meta.iconUrl&&meta.quality!==null)break;
+    }
+   }finally{clearTimeout(timeout);}
+   const src=meta.iconUrl;
    if(src||meta.quality!==null){try{localStorage.setItem(storageKey,JSON.stringify({src,quality:meta.quality,name:meta.name,at:Date.now()}));}catch(_){}}
    applyItemMetadata(id,meta);
    return src;
@@ -238,6 +253,7 @@ function hydrateItemIcons(){
   node.dataset.iconLoaded='1';
   const src=await lookupItemIcon(Number(node.dataset.itemIconId));
   if(!src||!node.isConnected||node.querySelector('img'))return;
+  if(node.querySelector('.iconlarge,.iconmedium,.iconsmall,.wh-icon,.warcraftdb-link-icon'))return;
   const image=document.createElement('img');
   image.alt='';image.loading='lazy';image.decoding='async';
   image.onerror=()=>{image.remove();};

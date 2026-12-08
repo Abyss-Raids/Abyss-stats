@@ -9,7 +9,7 @@
 <script>try{const size=Number(localStorage.getItem('fate.fontScale.v1'));if(Number.isFinite(size)&&size>=100&&size<=160)document.documentElement.style.setProperty('--fate-font-scale',String(size/100));}catch(_){}</script>
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/abyss-theme.css">
-<script>const whTooltips={colorLinks:false,renameLinks:false,iconizeLinks:false,iconSize:true};</script>
+<script>const whTooltips={colorLinks:true,renameLinks:false,iconizeLinks:false,iconSize:true};</script>
 <script defer src="https://wow.zamimg.com/js/tooltips.js"></script>
 <script type="module" src="assets/site.js"></script>
 </head>
@@ -44,7 +44,7 @@
    <div class="top-actions"><div class="font-controls" id="font-controls"><button type="button" class="font-settings-button" id="font-settings-button" aria-label="Text size settings" aria-controls="font-settings-panel" aria-expanded="false"><span class="font-icon" aria-hidden="true">Aa</span><span class="button-label">TEXT SIZE</span></button><section class="font-settings-panel" id="font-settings-panel" aria-label="Text size" hidden><div class="font-settings-title"><span>Reading settings</span><span id="font-scale-display">100%</span></div><p>Increase headings, table rows and text across the entire guild archive.</p><label for="font-scale-range"><span>Text size</span><span id="font-range-output">100%</span></label><input id="font-scale-range" type="range" min="100" max="160" step="5" value="100"><div class="font-presets"><button data-font-scale="100" type="button">100%</button><button data-font-scale="115" type="button">115%</button><button data-font-scale="130" type="button">130%</button><button data-font-scale="150" type="button">150%</button></div><button class="font-reset" id="font-reset" type="button">Reset to default</button></section></div><span class="top-status">✧ &nbsp; THE ABYSS ARCHIVES</span><label class="upload-btn"><input id="preview-files" type="file" accept=".json,application/json" multiple hidden><span>＋</span> PREVIEW EXPORT</label><button id="clear-preview" class="subtle-btn" hidden>CLEAR PREVIEW</button></div>
   </header>
   <main id="main" class="main" tabindex="-1"><div class="loading"><div class="loading-mark">✦</div><p>Opening the archives…</p></div></main>
-  <footer class="site-footer"><span>ABYSS GUILD ARCHIVES <em>✦</em> A RECORD OF THOSE WHO STOOD TOGETHER</span><span>UNOFFICIAL FAN PROJECT · NOT AFFILIATED WITH BLIZZARD ENTERTAINMENT · <a href="https://forever.warcraftdb.com/" target="_blank" rel="noopener noreferrer">ICON FALLBACK: WARCRAFT DB</a></span></footer>
+  <footer class="site-footer"><span>ABYSS GUILD ARCHIVES <em>✦</em> A RECORD OF THOSE WHO STOOD TOGETHER</span><span>UNOFFICIAL FAN PROJECT · NOT AFFILIATED WITH BLIZZARD ENTERTAINMENT · <a href="https://forever.warcraftdb.com/" target="_blank" rel="noopener noreferrer">ITEM DATA: WARCRAFT DB</a> · <a href="https://thewowdb.com/" target="_blank" rel="noopener noreferrer">THEWOWDB</a> · <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener noreferrer">UMBRAL MARKET</a></span></footer>
  </div>
  <div class="mobile-backdrop" id="mobile-backdrop"></div>
  <div class="toast" id="toast" aria-live="polite"></div>
