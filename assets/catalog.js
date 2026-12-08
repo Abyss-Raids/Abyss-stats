@@ -8,7 +8,8 @@ const iso = v => v || '';
 const safeItem = v => v ? {
   id:Number.isSafeInteger(Number(v.id)) && Number(v.id)>0?Number(v.id):null,
   name:String(v.name||''),quality:Number.isInteger(v.quality)?v.quality:null,
-  icon: typeof v.icon==='string'?v.icon:'',iconUrl:typeof v.iconUrl==='string'?v.iconUrl:'',link:v.link||'',
+  icon: typeof v.icon==='string'?v.icon:'',iconUrl:typeof v.iconUrl==='string'?v.iconUrl:'',
+  iconFileID:Number.isSafeInteger(v.iconFileID)&&v.iconFileID>0?v.iconFileID:null,link:v.link||'',
   displayId:Number.isSafeInteger(Number(v.displayId))&&Number(v.displayId)>0?Number(v.displayId):null,count:Number(v.count)||1,
   enchantID:Number.isSafeInteger(v.enchantID)&&v.enchantID>=0?v.enchantID:null,
   enchantConflict:!!v.enchantConflict,enchantName:String(v.enchantName||'').slice(0,160)
@@ -28,7 +29,7 @@ function compareGear(prev,next){
   const changes=[];
   for(let slot=1;slot<=19;slot++){
     const a=prev.slots[slot-1]?.item, b=next.slots[slot-1]?.item;
-    const key=v=>v?`${v.id||norm(v.name)}:${v.link||''}`:'empty';
+    const key=v=>v?`${v.id||norm(v.name)}:${v.link||''}:ench:${v.enchantID??'unknown'}`:'empty';
     if(key(a)!==key(b))changes.push({slot,label:gearSlotNames[slot-1],from:a,to:b});
   }
   return {initial:false,changes};
@@ -68,10 +69,11 @@ export function createCatalog(data, {generatedAt='', overrides={}}={}) {
   function addItem(item,kind,record){
     if(!showItem(item))return;
     const key=itemKey(item);let it=items.get(key);
-    if(!it){it={key,id:item.id,name:item.name,quality:item.quality,icon:item.icon||'',iconUrl:item.iconUrl||'',displayId:item.displayId||null,aliases:[],awards:[],rolls:[],reserves:[],equippedBy:[],seenIn:[]};items.set(key,it);}
+    if(!it){it={key,id:item.id,name:item.name,quality:item.quality,icon:item.icon||'',iconUrl:item.iconUrl||'',iconFileID:item.iconFileID||null,displayId:item.displayId||null,aliases:[],awards:[],rolls:[],reserves:[],equippedBy:[],seenIn:[]};items.set(key,it);}
     if(item.name && !it.aliases.includes(item.name))it.aliases.push(item.name);
     if(item.icon&&!it.icon)it.icon=item.icon;
     if(item.iconUrl&&!it.iconUrl)it.iconUrl=item.iconUrl;
+    if(item.iconFileID&&!it.iconFileID)it.iconFileID=item.iconFileID;
     if(item.displayId&&!it.displayId)it.displayId=item.displayId;
     if(item.quality!==null&&it.quality===null)it.quality=item.quality;
     if(kind==='seen'){if(!it.seenIn.includes(record))it.seenIn.push(record);}else it[kind].push(record);
@@ -157,7 +159,7 @@ export function createCatalog(data, {generatedAt='', overrides={}}={}) {
     it.awardCount=it.awards.length;it.winnerCount=new Set(it.awards.map(a=>a.characterId)).size;it.rollCount=it.rolls.length;it.reserveCount=it.reserves.length;
     return it;
   }).sort((a,b)=>a.name.localeCompare(b.name));
-  const itemIndex=itemRecords.map(({key,slug,id,name,quality,icon,iconUrl,displayId,awardCount,winnerCount,rollCount,reserveCount,aliases})=>({key,slug,id,name,quality,icon,iconUrl,displayId,awardCount,winnerCount,rollCount,reserveCount,aliases}));
+  const itemIndex=itemRecords.map(({key,slug,id,name,quality,icon,iconUrl,iconFileID,displayId,awardCount,winnerCount,rollCount,reserveCount,aliases})=>({key,slug,id,name,quality,icon,iconUrl,iconFileID,displayId,awardCount,winnerCount,rollCount,reserveCount,aliases}));
   const sessIndex=sessionRecords.map(s=>({id:s.id,name:s.name,start:s.start,end:s.end,originalId:s.originalId,sourceName:s.sourceName,
     playerCount:s.players.length,awardCount:s.awards.length,rollCount:s.rolls.length,reserveCount:s.reserves.length,gearCount:s.gearCount}))
      .sort((a,b)=>iso(b.start).localeCompare(iso(a.start)));

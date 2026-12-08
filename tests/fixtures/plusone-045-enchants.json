@@ -1,0 +1,388 @@
+{
+  "addonVersion": "0.4.5-alpha",
+  "protocolVersion": 5,
+  "schema": "PlusOneRaidHistory-7",
+  "session": {
+    "administrative": false,
+    "awards": [],
+    "rollEvents": [],
+    "softRes": [],
+    "plusOnes": [],
+    "sessionId": "1796490000-00000001-12345-enchant-test",
+    "id": "1796490000-00000001-12345-enchant-test",
+    "name": "SYNTHETIC OFFLINE ENCHANT TEST",
+    "sessionName": "SYNTHETIC OFFLINE ENCHANT TEST",
+    "roster": {
+      "bun bun": {
+        "name": "Bun Bun",
+        "class": "WARRIOR",
+        "race": "Human",
+        "characterSex": "Male",
+        "characterSexID": 0
+      },
+      "healos animosity": {
+        "name": "Healos Animosity",
+        "class": "PALADIN",
+        "race": "Human",
+        "characterSex": "Male",
+        "characterSexID": 0
+      }
+    },
+    "gearSnapshots": {
+      "bun bun": {
+        "player": "Bun Bun",
+        "captureMethod": "RAIDER_ADDON",
+        "capturedAt": 1796490440,
+        "playerGUID": "Player-1-00000002",
+        "slotCount": 19,
+        "equippedCount": 17,
+        "characterSex": "Male",
+        "characterSexID": 0,
+        "class": "WARRIOR",
+        "className": "WARRIOR",
+        "race": "Human",
+        "raceID": 1,
+        "raceToken": "Human",
+        "slots": [
+          {
+            "slot": 1,
+            "empty": false,
+            "itemID": 10001,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10001:1900:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 1900
+          },
+          {
+            "slot": 2,
+            "empty": false,
+            "itemID": 10002,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10002:0:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 0
+          },
+          {
+            "slot": 3,
+            "empty": false,
+            "itemID": 10003,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10003::0:0:0\u007ch[Unknown enchant]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456
+          },
+          {
+            "empty": true,
+            "slot": 4
+          },
+          {
+            "slot": 5,
+            "empty": false,
+            "itemID": 10005,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10005:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 5]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 6,
+            "empty": false,
+            "itemID": 10006,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10006:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 6]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 7,
+            "empty": false,
+            "itemID": 10007,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10007:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 7]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 8,
+            "empty": false,
+            "itemID": 10008,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10008:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 8]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 9,
+            "empty": false,
+            "itemID": 10009,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10009:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 9]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 10,
+            "empty": false,
+            "itemID": 10010,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10010:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 10]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 11,
+            "empty": false,
+            "itemID": 10011,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10011:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 11]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 12,
+            "empty": false,
+            "itemID": 10012,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10012:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 12]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 13,
+            "empty": false,
+            "itemID": 10013,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10013:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 13]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 14,
+            "empty": false,
+            "itemID": 10014,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10014:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 14]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 15,
+            "empty": false,
+            "itemID": 10015,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10015:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 15]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 16,
+            "empty": false,
+            "itemID": 10016,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10016:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 16]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 17,
+            "empty": false,
+            "itemID": 10017,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10017:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 17]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 18,
+            "empty": false,
+            "itemID": 10018,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10018:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 18]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "empty": true,
+            "slot": 19
+          }
+        ]
+      },
+      "healos animosity": {
+        "player": "Healos Animosity",
+        "captureMethod": "MASTER_SELF",
+        "capturedAt": 1796490440,
+        "playerGUID": "Player-1-00000001",
+        "slotCount": 19,
+        "equippedCount": 17,
+        "characterSex": "Male",
+        "characterSexID": 0,
+        "class": "PALADIN",
+        "className": "PALADIN",
+        "race": "Human",
+        "raceID": 1,
+        "raceToken": "Human",
+        "slots": [
+          {
+            "slot": 1,
+            "empty": false,
+            "itemID": 10001,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10001:1887:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 1887
+          },
+          {
+            "slot": 2,
+            "empty": false,
+            "itemID": 10002,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10002:0:123:456:0:0:-5:0:60\u007ch[Example Equipment]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 0
+          },
+          {
+            "slot": 3,
+            "empty": false,
+            "itemID": 10003,
+            "itemLink": "[Unavailable instance data]",
+            "itemQuality": 3,
+            "iconFileID": 123456
+          },
+          {
+            "empty": true,
+            "slot": 4
+          },
+          {
+            "slot": 5,
+            "empty": false,
+            "itemID": 10005,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10005:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 5]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 6,
+            "empty": false,
+            "itemID": 10006,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10006:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 6]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 7,
+            "empty": false,
+            "itemID": 10007,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10007:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 7]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 8,
+            "empty": false,
+            "itemID": 10008,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10008:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 8]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 9,
+            "empty": false,
+            "itemID": 10009,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10009:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 9]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 10,
+            "empty": false,
+            "itemID": 10010,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10010:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 10]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 11,
+            "empty": false,
+            "itemID": 10011,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10011:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 11]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 12,
+            "empty": false,
+            "itemID": 10012,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10012:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 12]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 13,
+            "empty": false,
+            "itemID": 10013,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10013:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 13]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 14,
+            "empty": false,
+            "itemID": 10014,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10014:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 14]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 15,
+            "empty": false,
+            "itemID": 10015,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10015:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 15]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 16,
+            "empty": false,
+            "itemID": 10016,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10016:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 16]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 17,
+            "empty": false,
+            "itemID": 10017,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10017:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 17]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "slot": 18,
+            "empty": false,
+            "itemID": 10018,
+            "itemLink": "\u007ccff0070dd\u007cHitem:10018:123:0:0:0:0:0:0:60:0:0:0\u007ch[Example Equipment 18]\u007ch\u007cr",
+            "itemQuality": 3,
+            "iconFileID": 123456,
+            "enchantID": 123
+          },
+          {
+            "empty": true,
+            "slot": 19
+          }
+        ]
+      }
+    }
+  }
+}

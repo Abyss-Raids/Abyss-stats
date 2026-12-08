@@ -48,7 +48,18 @@ let toastTimer;
 function toast(message){const box=el('toast');box.textContent=message;box.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.classList.remove('show'),4500);}
 async function getJSON(path){if(cache.has(path))return cache.get(path);const p=fetch(path,{cache:'no-store'}).then(r=>{if(!r.ok)throw Error(`HTTP ${r.status}: ${path}`);return r.json();});cache.set(path,p);try{return await p;}catch(e){cache.delete(path);throw e;}}
 const url=(v,kind)=>`data/${kind}/${encodeURIComponent(v)}.json`;
-function contextItem(item){if(!item)return null;const meta=state.itemMap.get(String(item.id));return meta?{...item,name:meta.name||item.name,quality:meta.quality??item.quality,icon:meta.icon||item.icon,iconUrl:meta.iconUrl||item.iconUrl}:item;}
+function contextItem(item){
+ if(!item)return null;
+ const meta=state.itemMap.get(String(item.id));
+ if(!meta)return item;
+ const recordedName=str(item.name).trim();
+ const hasRecordedName=recordedName&&recordedName!=='Unknown item'&&!/^Item #\d+$/.test(recordedName);
+ // A gear snapshot is an item-instance record. Keep its captured appearance
+ // metadata authoritative, then fill only missing fields from the item index.
+ return {...item,name:hasRecordedName?recordedName:(meta.name||recordedName),
+  quality:item.quality??meta.quality,icon:item.icon||meta.icon,
+  iconUrl:item.iconUrl||meta.iconUrl,iconFileID:item.iconFileID??meta.iconFileID};
+}
 function iconFilename(icon){const base=str(icon).replaceAll('\\','/').split('/').pop().replace(/\.(jpg|png|blp|jpeg|tga)$/i,'').toLowerCase();return /^[a-z0-9_]+$/.test(base)&&/[a-z]/.test(base)?base:'';}
 function itemURL(item){return Number.isSafeInteger(Number(item?.id))&&Number(item.id)>0?`https://www.wowhead.com/forever/item=${Number(item.id)}`:'';}
 function quality(item){if(item?.quality===null||item?.quality===undefined||item?.quality==='')return '';const q=Number(item.quality);return Number.isInteger(q)&&q>=0&&q<=7?`q${q}`:'';}
