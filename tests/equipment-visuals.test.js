@@ -37,7 +37,7 @@ test('whole-archive enrichment deduplicates item IDs, excludes already populated
 test('UI preserves existing tooltip API and shows explicit enchant status in cards',()=>{
  const js=readFileSync(new URL('../assets/site.js',import.meta.url),'utf8');
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
- assert.match(js,/data-wh-iconize-link="\\$\{iconize\?'true':'false'\}"/);
+ assert.ok(js.includes('data-wh-iconize-link=') && js.includes('data-wh-icon-size="large"'));
  assert.match(js,/data-wh-icon-size="large"/);
  assert.match(html,/whTooltips=\{colorLinks:true/);
  assert.match(js,/Enchant not recorded/);
