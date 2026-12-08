@@ -143,11 +143,11 @@ function parseItem(rec) {
  */
 export function parsePermanentEnchant(link) {
   const input=String(link??'');
-  const match=input.match(/(?:\\|H|(?:^|[^a-z0-9]))item:(\\d+)(?::([^:|]*))?/i);
+  const match=input.match(/(?:\|H|(?:^|[^a-z0-9]))item:(\d+)(?::([^:|]*))?/i);
   if(!match)return null;
   const itemId=Number(match[1]);
   if(!Number.isSafeInteger(itemId)||itemId<=0||match[2]===undefined)return null;
-  if(!/^\\d+$/.test(match[2]))return null;
+  if(!/^\d+$/.test(match[2]))return null;
   const enchantId=Number(match[2]);
   return Number.isSafeInteger(enchantId)&&enchantId>=0?enchantId:null;
 }
@@ -156,7 +156,7 @@ export function parseGearEnchantment(slot={}) {
   const link=raw.itemLink??raw.link??raw.item?.itemLink??raw.item?.link??'';
   const fromLink=parsePermanentEnchant(link);
   const candidate=raw.enchantID??raw.enchantId??raw.item?.enchantID;
-  const explicit=(candidate!==undefined&&candidate!==null&&/^(?:0|[1-9]\\d*)$/.test(String(candidate))&&
+  const explicit=(candidate!==undefined&&candidate!==null&&/^(?:0|[1-9]\d*)$/.test(String(candidate))&&
     Number.isSafeInteger(Number(candidate)))?Number(candidate):null;
   return {enchantID:explicit!==null?explicit:fromLink,
     enchantConflict:explicit!==null&&fromLink!==null&&explicit!==fromLink};
