@@ -23,10 +23,10 @@ export function normalizeIcon(input){
  return /^[a-z][a-z0-9_]{2,100}$/.test(slug)?ICON_CDN+slug+'.jpg':'';
 }
 export function normalizeItemMetadata(json){
- const base=json?.data?.item??json?.data??json?.item??json??{};
+ const base=json?.data?.item??json?.data??json?.result?.item??json?.result??json?.item??json??{};
  return {
   iconUrl:normalizeIcon(base.icon??base.icon_url??base.iconUrl??base.iconName),
-  quality:normalizeQuality(base.quality??base.itemQuality??base.rarity),
+  quality:normalizeQuality(base.quality??base.itemQuality??base.rarity??base.q??base.qualityId),
   name:typeof base.name==='string'?base.name.trim().slice(0,200):'',
  };
 }
