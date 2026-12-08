@@ -11,7 +11,7 @@ const safeItem = v => v ? {
   icon: typeof v.icon==='string'?v.icon:'',iconUrl:typeof v.iconUrl==='string'?v.iconUrl:'',link:v.link||'',
   displayId:Number.isSafeInteger(Number(v.displayId))&&Number(v.displayId)>0?Number(v.displayId):null,count:Number(v.count)||1,
   enchantID:Number.isSafeInteger(v.enchantID)&&v.enchantID>=0?v.enchantID:null,
-  enchantConflict:!!v.enchantConflict
+  enchantConflict:!!v.enchantConflict,enchantName:String(v.enchantName||'').slice(0,160)
 }: null;
 const itemKey = v => v?.id?`id:${v.id}`:`name:${norm(v?.name)}`;
 const showItem = v => !!v && (v.id || (v.name && v.name!=='Unknown item'));
