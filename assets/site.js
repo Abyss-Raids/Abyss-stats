@@ -123,9 +123,11 @@ function statistics(){const all=state.characters||[],cols=[{label:'Character',ke
  const rows=sortData(all.filter(p=>matches(p.name,p.class,p.race)),'awardCount',-1),{rows:pg,pages}=pageSlice(rows);
  return `${head('THE GUILD IN NUMBERS','Guild Statistics','Sortable, searchable records of participation, awards, and the fortunes of the dice.')}${uiTotals()}<div class="two-column"><section>${sect('Most Awarded')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.awardCount-a.awardCount).slice(0,10).map(p=>({label:p.name,count:p.awardCount,id:p.id})),'character')}</div></section><section>${sect('Raid Attendance')}<div class="panel panel-pad">${bars([...all].sort((a,b)=>b.sessionCount-a.sessionCount).slice(0,10).map(p=>({label:p.name,count:p.sessionCount,id:p.id})),'character')}</div></section></div>${sect('Complete Raider Ledger')}<div class="panel">${toolbar('Search statistical records by character or class…')}<div class="data-table-wrap"><table class="data-table"><thead><tr>${cols.map(c=>th(c.label,c.key)).join('')}</tr></thead><tbody>${pg.map(p=>`<tr><td>${navbtn(p.name,'character',p.id)}<div class="row-sub">${cls(p.class)}</div></td><td>${p.sessionCount}</td><td>${p.awardCount}</td><td>${p.rollCount}</td><td>${p.rollWins}</td><td>${numFmt(p.averageRoll)}</td><td>${p.reserveCount}</td></tr>`).join('')}</tbody></table>${pg.length?'':empty('No matching raiders')}</div>${paginate(rows.length,pages)}</div>`;}
 function enchantLabel(item){
- if(!item||item.enchantID===null||item.enchantID===undefined)return '';
- if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '';
- return item.enchantID===0?'<span class="enchant-none">No permanent enchant</span>':`<span class="enchant-label">✦ Enchant #${item.enchantID}</span>`;
+ if(!item)return '';
+ if(!Number.isSafeInteger(item.enchantID)||item.enchantID<0)return '<span class="enchant-unrecorded">Enchant not recorded</span>';
+ if(item.enchantID===0)return '<span class="enchant-none">No permanent enchant</span>';
+ const name=str(item.enchantName).trim();
+ return `<span class="enchant-label">✦ ${safe(name||'Enchant #'+item.enchantID)}</span>`;
 }
 function gearSlot(slots,slot){
  const s=slots?.find(r=>r.slot===slot),item=s?.item||null;
