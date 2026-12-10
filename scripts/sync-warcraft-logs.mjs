@@ -14,6 +14,10 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // rejected otherwise valid client-credentials Bearer tokens with HTTP 401.
 const endpoint='https://www.warcraftlogs.com/api/v2/client';
 const tokenUrl='https://www.warcraftlogs.com/oauth/token';
+// The Forever-host token and GraphQL paths are probed only if the shared
+// official endpoint has no verified guild or report records.
+const foreverEndpoint='https://forever.warcraftlogs.com/api/v2/client';
+const foreverTokenUrl='https://forever.warcraftlogs.com/oauth/token';
 const REPORT_LIMIT=12,FIGHT_LIMIT=48;
 const GUILD_QUERY=[
  'query AbyssGuildIdentity($name:String!,$serverSlug:String!,$serverRegion:String!){',
@@ -98,11 +102,11 @@ async function saveJson(file,value){
  await mkdir(path.dirname(file),{recursive:true});
  await writeFile(file,JSON.stringify(value,null,2)+'\n');
 }
-async function getToken(id,secret,fetchImpl){
+async function getToken(id,secret,fetchImpl,oauthUrl=tokenUrl){
  const authorization=Buffer.from(id+':'+secret).toString('base64');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
-  const response=await fetchImpl(tokenUrl,{
+  const response=await fetchImpl(oauthUrl,{
    method:'POST',headers:{Authorization:'Basic '+authorization,'Content-Type':'application/x-www-form-urlencoded'},
    body:'grant_type=client_credentials',signal:controller.signal
   });
@@ -112,11 +116,11 @@ async function getToken(id,secret,fetchImpl){
   return data.access_token;
  }finally{clearTimeout(timer);}
 }
-export function makeGraphClient(token,fetchImpl=fetch){
+export function makeGraphClient(token,fetchImpl=fetch,graphqlUrl=endpoint){
  return async(query,variables)=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
   try{
-   const response=await fetchImpl(endpoint,{
+   const response=await fetchImpl(graphqlUrl,{
     method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify({query,variables}),signal:controller.signal
    });
@@ -229,7 +233,7 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
   const previous=await readJson(path.join(cache,'last-success.json'),null);
   try{
    const token=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl);
-   const graph=makeGraphClient(token,fetchImpl);
+   let graph=makeGraphClient(token,fetchImpl);
    // Resolve the user-supplied Forever guild URL with the authenticated API.
    // Never use a guessed numeric ID or a similarly named Classic/Retail guild.
    let resolvedGuildId=guildId;
@@ -250,6 +254,25 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    if(resolvedGuildId===null&&ownerGuild){
     try{byNameCodes=await discoverCodesByName(graph,{...ownerGuild,days:cfg.historyDays??90});}
     catch(e){guildLookupWarning='Warcraft Logs did not provide a usable guild listing. Add a verified public report code to activate combat summaries.';logger('WCL named report lookup unavailable: '+e.message);}
+   }
+   // First-party Forever is a separate game site. If the documented
+   // shared endpoint cannot find Abyss, try the site-specific *pair*.
+   // Never send a token issued by www to the Forever GraphQL host.
+   if(ownerGuild&&resolvedGuildId===null&&!byNameCodes.length){
+    try{
+     const gameToken=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl,foreverTokenUrl);
+     const gameGraph=makeGraphClient(gameToken,fetchImpl,foreverEndpoint);
+     let gameId=null,gameCodes=[];
+     try{gameId=await resolveGuildIdentity(gameGraph,{...ownerGuild,guildId});}
+     catch(e){if(!String(e.message).includes('was not found'))throw e;}
+     if(gameId===null)gameCodes=await discoverCodesByName(gameGraph,{...ownerGuild,days:cfg.historyDays??90});
+     if(gameId!==null||gameCodes.length){
+      resolvedGuildId=gameId;config.guildId=gameId;
+      byNameCodes=gameCodes;graph=gameGraph;
+      guildLookupWarning='';
+      logger('WCL Forever game-specific API located a matching guild/report.');
+     }
+    }catch(e){logger('WCL Forever host fallback unavailable: '+e.message);}
    }
    const discovered=resolvedGuildId!==null?await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90):byNameCodes;
    const codes=[...new Set([...config.reportCodes,...discovered])].slice(0,REPORT_LIMIT);
