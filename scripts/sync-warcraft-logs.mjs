@@ -9,7 +9,10 @@ import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlaye
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // GraphQL is game-specific. Using www would search a different WoW game.
-const endpoint='https://forever.warcraftlogs.com/api/v2/client';
+// Official Forever API docs publish the GraphQL client endpoint on www.
+// The forever subdomain is the user-facing report site; its /api/v2/client
+// rejected otherwise valid client-credentials Bearer tokens with HTTP 401.
+const endpoint='https://www.warcraftlogs.com/api/v2/client';
 const tokenUrl='https://www.warcraftlogs.com/oauth/token';
 const REPORT_LIMIT=12,FIGHT_LIMIT=48;
 const GUILD_QUERY=[
@@ -110,6 +113,7 @@ export function makeGraphClient(token,fetchImpl=fetch){
     body:JSON.stringify({query,variables}),signal:controller.signal
    });
    if(response.status===429)throw Error('Warcraft Logs API rate limit reached');
+   if(response.status===401)throw Error('Warcraft Logs GraphQL authorization rejected (HTTP 401). Verify the OAuth client or API host.');
    if(!response.ok)throw Error('Warcraft Logs GraphQL request failed (HTTP '+response.status+')');
    const body=await response.json();
    if(Array.isArray(body.errors)&&body.errors.length)throw Error('Warcraft Logs API: '+body.errors.map(e=>e.message).join('; ').slice(0,300));
