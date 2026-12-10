@@ -105,7 +105,8 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
  const file=path.join(cacheDir,'report-'+code+'.json');
  const data=await graph(REPORT_QUERY,{code});
  const report=data?.reportData?.report;
- if(!report||report.visibility==='private')return null;
+ // Public release: never republish private or unlisted report data.
+ if(!report||report.visibility!=='public')return null;
  if(expectedGuild!==null&&num(report.guild?.id)!==expectedGuild)return null;
  const cached=await readJson(file,null);
  if(cached?.revision===report.revision&&cached?.complete&&Array.isArray(cached.fights))return cached;
