@@ -33,6 +33,17 @@ If you also have public reports not yet attached to the guild, you can add their
 
 The site resolves the exact owner-supplied Forever guild URL before selecting any reports. US Normal is a **ruleset**, not an old-style realm; public listings include similarly named guilds. Incorrect links would misrepresent players.
 
+## Forever OAuth endpoint note (verified against official documentation)
+
+The public Warcraft Logs Forever guild pages remain at `https://forever.warcraftlogs.com/`. **The documented API endpoints are different:**
+
+- OAuth client-credentials token: `https://www.warcraftlogs.com/oauth/token`
+- Public GraphQL v2 API: `https://www.warcraftlogs.com/api/v2/client`
+
+Source: https://www.archon.gg/wow-forever/articles/help/api-documentation
+
+A previous code revision sent the Bearer token to `forever.warcraftlogs.com/api/v2/client` and received HTTP 401 on an otherwise successful OAuth exchange. This has been corrected. A successfully deployed GitHub Pages run can still contain a failed *optional* Warcraft Logs sync; check the **Synchronize verified public Warcraft Logs reports** log for `WARCRAFT LOGS: ready` or `no_verified_reports`, not just the green deployment check.
+
 ## What is displayed
 
 - **Combat Insights:** public report list, boss kills/wipes, verified raiders, role-aware guild performance.
