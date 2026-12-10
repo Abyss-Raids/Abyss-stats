@@ -4,6 +4,7 @@
  * No browser requests to WCL and no simulated statistics.
  */
 import {characterCombatStats} from './combat-analytics.js';
+import {portraitForName} from './character-portraits.js';
 const safe=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const val=n=>n===null||n===undefined||!Number.isFinite(Number(n))?null:Number(n);
 const num=n=>val(n)===null?'—':Math.round(Number(n)).toLocaleString('en-US');
@@ -91,14 +92,14 @@ function controls(lab,sel){
   '<select data-lab-select="boss">'+option('all','All logged bosses',sel.boss)+lab.bosses.map(b=>option(b.key,b.name+' · '+b.size+' raiders · '+b.pulls+' pulls',sel.boss)).join('')+'</select></label>'+
   '<label>SELECT PULL<select data-lab-select="pull">'+sel.pulls.map((p,i)=>option(p.key,'#'+(sel.pulls.length-i)+' · '+p.boss+' · '+(p.kill?'KILL':'WIPE')+' · '+shortTime(p.durationMs),sel.current?.key)).join('')+'</select></label></div>';
 }
-function playerRows(pull){
+function playerRows(pull,profiles=[]){
  const rows=(pull?.players||[]).slice().sort((a,b)=>(b[labSelection.sort]??-1)-(a[labSelection.sort]??-1));
  const max=Math.max(1,...rows.map(p=>val(p[labSelection.sort])??0));
  return '<div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>RAIDER</th>'+
   [['damage','DAMAGE'],['dps','DPS'],['healing','HEALING'],['hps','HPS'],['taken','TAKEN'],['casts','CASTS'],['deaths','DEATHS'],['rankPercent','WCL PARSE']]
   .map(([key,t])=>'<th><button class="lab-sort'+(labSelection.sort===key?' active':'')+'" data-lab-sort="'+key+'">'+t+(labSelection.sort===key?' ▾':'')+'</button></th>').join('')+
  '</tr></thead><tbody>'+rows.map(p=>'<tr>'+
-  '<td><div class="lab-player"><strong>'+safe(p.name)+'</strong>'+roleBadge(p.role)+'</div></td>'+
+  '<td><div class="lab-player">'+portraitForName(p.name,profiles,'sm')+'<span class="lab-player-copy"><strong>'+safe(p.name)+'</strong>'+roleBadge(p.role)+'</span></div></td>'+
   '<td class="lab-bar-cell"><div><strong>'+num(p.damage)+'</strong>'+bar(p[labSelection.sort],max)+'</div></td>'+
   '<td>'+fix(p.dps)+'</td><td>'+num(p.healing)+'</td><td>'+fix(p.hps)+'</td>'+
   '<td>'+num(p.taken)+'</td><td>'+num(p.casts)+'</td><td>'+num(p.deaths)+'</td>'+
@@ -138,7 +139,7 @@ function aggregateRoster(pulls){
  return [...map.values()].map(r=>({...r,avgDps:avg(r.rankedDps),avgHps:avg(r.rankedHps),
    bestParse:r.parses.length?Math.max(...r.parses):null}));
 }
-function rosterTable(pulls){
+function rosterTable(pulls,profiles=[]){
  const rows=aggregateRoster(pulls);
  const key=labSelection.rosterMetric;
  rows.sort((a,b)=>(b[key]??0)-(a[key]??0));
@@ -146,7 +147,7 @@ function rosterTable(pulls){
   [['damage','Total damage'],['healing','Total healing'],['avgDps','Average kill DPS'],['avgHps','Average kill HPS'],['pulls','Pulls attended'],['taken','Damage taken'],['deaths','Deaths recorded'],['bestParse','Best WCL parse']]
   .map(([k,t])=>option(k,t,key)).join('')+'</select></label></div>'+
   '<div class="lab-roster-grid">'+rows.slice(0,30).map((r,i)=>
-   '<div class="lab-roster-card"><span class="lab-roster-index">'+String(i+1).padStart(2,'0')+'</span><div class="lab-roster-person"><strong>'+safe(r.name)+'</strong>'+roleBadge(r.role)+'</div>'+
+   '<div class="lab-roster-card"><span class="lab-roster-index">'+String(i+1).padStart(2,'0')+'</span><div class="lab-roster-person">'+portraitForName(r.name,profiles,'sm')+'<span class="lab-roster-copy"><strong>'+safe(r.name)+'</strong>'+roleBadge(r.role)+'</span></div>'+
    '<div class="lab-roster-number"><strong>'+compact(r[key])+'</strong><small>'+safe(({damage:'damage',healing:'healing',avgDps:'avg kill DPS',avgHps:'avg kill HPS',pulls:'pulls',taken:'damage taken',deaths:'recorded deaths',bestParse:'best WCL parse'})[key])+'</small></div></div>'
   ).join('')+'</div>';
 }
@@ -160,7 +161,7 @@ function progression(bosses){
     '<button data-lab-boss="'+safe(b.key)+'" class="lab-boss-open">Inspect '+num(b.pulls)+' pulls ↗</button></article>';
  }).join('')+'</div>';
 }
-function fightInspector(pull){
+function fightInspector(pull,profiles=[]){
  if(!pull)return '<div class="lab-empty">No verified boss pulls are available.</div>';
  return '<div class="lab-inspector">'+
   '<div class="lab-inspector-heading"><div><small>SELECTED ENCOUNTER</small><h3>'+safe(pull.boss)+'</h3><div class="lab-tags">'+pill(pull.kill?'BOSS DEFEATED':'WIPE',pull.kill)+label('Duration',shortTime(pull.durationMs))+label('Players',num(pull.playerCount))+'</div></div>'+
@@ -175,11 +176,11 @@ function fightInspector(pull){
   '<div class="lab-tabs">'+[['damage','Damage done'],['healing','Healing done'],['taken','Damage taken']].map(([key,name])=>
    '<label class="'+(labSelection.metric===key?'active':'')+'"><input type="radio" name="lab-metric" value="'+key+'" data-lab-select="metric"'+(labSelection.metric===key?' checked':'')+'>'+name+'</label>').join('')+'</div>'+
   lineChart(pull.graphs?.[labSelection.metric]||[],labSelection.metric)+'</section>'+
-  '<section class="lab-inner">'+title('Player Performance','Every logged player in the selected pull')+playerRows(pull)+'</section>'+
+  '<section class="lab-inner">'+title('Player Performance','Every logged player in the selected pull')+playerRows(pull,profiles)+'</section>'+
   '<div class="lab-detail-grid"><section class="lab-inner">'+title('Top Damage Abilities','Report-wide spell contribution')+abilityTable(pull.abilities)+'</section>'+
   '<section class="lab-inner">'+title('Death Events','Timestamped events reported by Warcraft Logs')+deathList(pull.deathEvents)+'</section></div></div>';
 }
-export function renderCombatLab(data,localPreview=false){
+export function renderCombatLab(data,localPreview=false,profiles=[]){
  const lab=!localPreview?data?.lab:null;
  if(!lab||!Array.isArray(lab.pulls)||!lab.pulls.length){
   return '<section class="lab-shell lab-awaiting"><div class="lab-kicker">ABYSS / WAR ROOM</div>'+
@@ -202,8 +203,8 @@ export function renderCombatLab(data,localPreview=false){
   '<section class="lab-panel">'+title('Boss Progression','Kill conversion, fastest kills, total group damage and peak guild DPS')+progression(bosses)+'</section>'+
   '<section class="lab-panel">'+title('Raid Throughput — Every Pull','Group DPS = combined logged damage ÷ elapsed fight duration. Includes wipes and kills.')+
     controls(lab,sel)+barChart(sel.pulls,sel.current?.key)+'</section>'+
-  '<section class="lab-panel lab-pull">'+fightInspector(sel.current)+'</section>'+
-  '<section class="lab-panel">'+title('Raider Leaderboard','Measured raid contributions across the current encounter filter')+rosterTable(sel.pulls)+'</section>'+
+  '<section class="lab-panel lab-pull">'+fightInspector(sel.current,profiles)+'</section>'+
+  '<section class="lab-panel">'+title('Raider Leaderboard','Measured raid contributions across the current encounter filter')+rosterTable(sel.pulls,profiles)+'</section>'+
   '<div class="lab-disclaimer">SOURCE · Warcraft Logs API v2 · Public encounters only. Damage and HPS values are calculated from recorded combat tables; rankings, parses, avoids and cooldown coverage are not inferred without matching API records. Pull time-series graphs appear only when WCL supplies actual samples. Guild totals reflect all returned player actors, not additional unreported sources.</div>'+
   '</section>';
 }

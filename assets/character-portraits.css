@@ -1,0 +1,22 @@
+/* WoW portraits: race/sex illustration with class insignia and safe initial fallback. */
+.avatar.character-portrait{position:relative;isolation:isolate;overflow:visible;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1;border-color:#667584;background:radial-gradient(circle at 30% 20%,#293d50,#141c27 70%);box-shadow:inset 0 0 10px #0009,0 0 0 1px #101a23}
+.avatar.character-portrait .portrait-initial,.avatar.character-portrait .portrait-image{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.avatar.character-portrait .portrait-initial{display:grid;place-items:center;font:700 calc(21px * var(--fate-font-scale,1)) var(--serif);color:#edcb87}
+.avatar.character-portrait .portrait-image{object-fit:cover;z-index:1;background:#18202b}
+.avatar.character-portrait .portrait-class{position:absolute;z-index:2;width:17px;height:17px;right:-6px;bottom:-5px;object-fit:cover;border:1px solid #a68b5a;background:#16191d;border-radius:4px;box-shadow:0 2px 5px #000c}
+.avatar.character-portrait.sm{width:28px;height:28px;border-radius:5px;min-width:28px;font-size:12px}
+.avatar.character-portrait.sm .portrait-initial{font-size:14px}
+.avatar.character-portrait.sm .portrait-class{width:13px;height:13px;right:-4px;bottom:-4px;border-radius:3px}
+.avatar.character-portrait.lg{width:80px;height:80px;border-radius:9px}
+.avatar.character-portrait.lg .portrait-initial{font-size:38px}
+.avatar.character-portrait.lg .portrait-class{width:25px;height:25px;right:-8px;bottom:-7px}
+.class-badge{display:inline-flex;align-items:center;gap:5px;vertical-align:middle}
+.class-badge .class-icon{width:14px;height:14px;object-fit:cover;flex-shrink:0;border:1px solid #69685a;border-radius:3px}
+.portrait-name,.portrait-bar-name{display:inline-flex;align-items:center;gap:10px;min-width:0}
+.portrait-bar-name .row-action,.portrait-name .row-action{white-space:normal;text-align:left}
+.portrait-name>.avatar{margin-right:2px}
+.wcl-roster-info.wcl-roster-person{display:flex;flex-direction:row;align-items:center;gap:10px;min-width:0}
+.wcl-roster-copy,.lab-player-copy,.lab-roster-copy{display:flex;min-width:0;flex-direction:column;gap:4px}
+.lab-player,.lab-roster-person{display:flex;align-items:center;gap:9px;min-width:0}
+.lab-player .character-portrait,.lab-roster-person .character-portrait{flex-shrink:0}
+@media(max-width:640px){.wcl-roster-info.wcl-roster-person{gap:7px}.avatar.character-portrait.lg{width:64px;height:64px}}

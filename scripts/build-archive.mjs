@@ -119,7 +119,7 @@ export async function build(){
   try { await fs.copyFile(path.join(repo,'404.html'),path.join(temp,'404.html')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
  // Keep the published asset list in sync with the browser's module graph.
- for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','warcraftlogs-data.js','warcraftlogs-view.js','combat-lab.js','combat-analytics.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','combat-lab.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','warcraftlogs-data.js','warcraftlogs-view.js','combat-lab.js','combat-analytics.js','character-portraits.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','combat-lab.css','character-portraits.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
  await verifyPublishedAssets(temp);
  await fs.writeFile(path.join(temp,'.nojekyll'),'');
  // Raw exports remain in raid-exports within Git. Do not duplicate them into the public site.
