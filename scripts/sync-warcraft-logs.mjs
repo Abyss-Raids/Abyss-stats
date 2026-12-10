@@ -6,6 +6,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlayerRoles} from '../assets/warcraftlogs-data.js';
+import {buildCombatLab,compactWclGraph} from '../assets/combat-analytics.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // GraphQL is game-specific. Using www would search a different WoW game.
@@ -81,6 +82,19 @@ const FIGHT_QUERY=[
  'details:playerDetails(fightIDs:[$fightId])',
  '}}}'
 ].join(' ');
+const ANALYTICS_TABLE_QUERY=[
+ 'query AbyssFightAdvancedTables($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'taken:table(dataType:DamageTaken,viewBy:Target,fightIDs:[$fightId])',
+ 'casts:table(dataType:Casts,viewBy:Source,fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
+const ANALYTICS_GRAPH_QUERY=[
+ 'query AbyssFightAdvancedGraphs($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'damageGraph:graph(dataType:DamageDone,fightIDs:[$fightId])',
+ 'healingGraph:graph(dataType:Healing,fightIDs:[$fightId])',
+ 'takenGraph:graph(dataType:DamageTaken,fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
 const SIMPLE_FIGHT_QUERY=[
  'query AbyssFightFallback($code:String!,$fightId:Int!){reportData{report(code:$code){',
  'damage:table(dataType:DamageDone,viewBy:Source,fightIDs:[$fightId])',
@@ -139,6 +153,8 @@ export function normalizeFightStats(fight,raw,actors){
  const damaged=normalizeWclTable(report.damage),healed=normalizeWclTable(report.healing);
  const roles=normalizePlayerRoles(report.details);
  const damageById=new Map(damaged.map(r=>[r.id,r])),healById=new Map(healed.map(r=>[r.id,r]));
+ const takenById=new Map(normalizeWclTable(report.taken).map(r=>[r.id,r]));
+ const castsById=new Map(normalizeWclTable(report.casts).map(r=>[r.id,r]));
  const players=[];
  for(const actor of actors){
   const id=num(actor.id);if(id===null)continue;
@@ -147,7 +163,9 @@ export function normalizeFightStats(fight,raw,actors){
   const role=roles.get(id)||{role:'unknown',spec:''};
   players.push({id,name:string(actor.name),server:string(actor.server),
    subType:string(actor.subType),role:role.role,spec:role.spec,
-   totalDamage:d?.total??null,totalHealing:h?.total??null,deaths:null});
+   totalDamage:d?.total??null,totalHealing:h?.total??null,
+   damageTaken:takenById.get(id)?.total??null,casts:castsById.get(id)?.total??null,
+   activeTime:d?.activeTime??h?.activeTime??null,deaths:null});
  }
  return {...fight,players};
 }
@@ -159,7 +177,7 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
  if(!report||report.visibility!=='public')return null;
  if(expectedGuild!==null&&num(report.guild?.id)!==expectedGuild)return null;
  const cached=await readJson(file,null);
- if(cached?.revision===report.revision&&cached?.complete&&Array.isArray(cached.fights))return cached;
+ if(cached?.revision===report.revision&&cached?.complete&&cached?.analyticsVersion===2&&Array.isArray(cached.fights))return cached;
  const actors=(report.masterData?.actors||[]).filter(a=>a&&a.type==='Player');
  const fights=(report.fights||[]).filter(f=>num(f.encounterID)>0).slice(0,remainingFights);
  const out={code,title:string(report.title),revision:report.revision,startTime:num(report.startTime),
@@ -167,12 +185,33 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
   guild:report.guild?{id:num(report.guild.id),name:string(report.guild.name),
    server:report.guild.server?{slug:string(report.guild.server.slug),
     region:{slug:string(report.guild.server.region?.slug)}}:null}:null,
-  fights:[],complete:true};
+  fights:[],complete:true,analyticsVersion:2};
  for(const fight of fights){
   let parsed;
   try{parsed=await graph(FIGHT_QUERY,{code,fightId:fight.id});}
   catch(_){parsed=await graph(SIMPLE_FIGHT_QUERY,{code,fightId:fight.id});}
-  out.fights.push(normalizeFightStats(fight,parsed,actors));
+  const detailed=normalizeFightStats(fight,parsed,actors);
+  // WCL optional API families are isolated from the core DPS/HPS sync.
+  // Errors or rate limits must never discard otherwise valid public reports.
+  try{
+   const extra=await graph(ANALYTICS_TABLE_QUERY,{code,fightId:fight.id});
+   const tables=extra?.reportData?.report||{};
+   if(tables.taken||tables.casts){
+    const updated=normalizeFightStats(fight,{reportData:{report:{
+     ...(parsed?.reportData?.report||{}),...tables}}},actors);
+    detailed.players=updated.players;
+   }
+  }catch(e){ /* unsupported optional table fields leave a clean N/A */ }
+  try{
+   const extra=await graph(ANALYTICS_GRAPH_QUERY,{code,fightId:fight.id});
+   const raw=extra?.reportData?.report||{};
+   const names=actors.map(a=>a.name);
+   const damage=compactWclGraph(raw.damageGraph,names);
+   const healing=compactWclGraph(raw.healingGraph,names);
+   const taken=compactWclGraph(raw.takenGraph,names);
+   detailed.graphs={damage,healing,taken};
+  }catch(e){detailed.graphs={};}
+  out.fights.push(detailed);
  }
  await saveJson(file,out);
  return out;
@@ -328,6 +367,12 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    const sessionIndex=await readJson(path.join(distData,'sessions','index.json'),[]);
    const sessions=await Promise.all(sessionIndex.map(async s=>readJson(path.join(distData,'sessions',s.id+'.json'),null)));
    summary=buildWarcraftLogsView({characters,sessionRecords:sessions.filter(Boolean)},reports,config);
+   // Build analytical snapshots ONLY from reports accepted by conservative
+   // guild + PlusOne-roster matching above, never unverified report candidates.
+   const verified=new Set(summary.reports.map(r=>r.code));
+   summary.lab=buildCombatLab(reports,characters,verified);
+   logger('WCL COMBAT LAB: '+summary.lab.overview.pulls+' pulls; '+summary.lab.overview.kills+' kills; '+
+    summary.lab.overview.wipes+' wipes; '+summary.lab.pulls.filter(p=>Object.keys(p.graphs).length).length+' graphed pulls.');
    if(guildLookupWarning)summary.warnings.push(guildLookupWarning);
    if(reports.length&&!summary.reports.length)summary.warnings.push('Reports were found but no verified Abyss characters could be linked.');
    // An unverified guild lookup is not an API outage. Explain the missing
@@ -344,6 +389,7 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    }else summary=emptyWarcraftLogs('temporarily_unavailable','Public logs could not be synchronized. Existing raid data remains available.');
   }
  }
+ if(!summary.lab)summary.lab=buildCombatLab([],[]);
  if(cfg.guildUrl&&summary?.guild)summary.guild.url=cfg.guildUrl;
  await saveJson(path.join(distData,'warcraftlogs.json'),summary);
  logger('WARCRAFT LOGS: '+summary.status+'; reports '+(summary.overview?.reports||0)+'; linked characters '+(summary.overview?.linkedCharacters||0));
