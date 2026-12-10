@@ -2,6 +2,7 @@
  * Abyss Warcraft Logs public views. No access tokens and no unverified stats.
  * Presentations are independent of the original raid archive layout and data.
  */
+import {renderCombatLab,renderCharacterLab} from './combat-lab.js';
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)).toLocaleString('en-US'):'—';
 const decimal=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Math.round(Number(v)).toLocaleString('en-US');
@@ -40,7 +41,7 @@ export function renderCombatInsights(data,localPreview=false){
  const leaders=members.slice().sort((a,b)=>b.kills-a.kills).slice(0,10).map((m,i)=>
   '<div class="wcl-roster-row"><span class="wcl-index">'+String(i+1).padStart(2,'0')+'</span><div class="wcl-roster-info"><strong>'+safe(m.name)+'</strong><span class="wcl-role '+roleClass(m.primaryRole)+'">'+safe(roleName(m.primaryRole))+'</span></div><div class="wcl-roster-stat"><b>'+n(m.kills)+'</b><small>boss kills</small></div><div class="wcl-roster-stat"><b>'+metric(m.primaryRole==='healer'?m.avgHps:m.avgDps)+'</b><small>'+safe(m.primaryRole==='healer'?'avg HPS':'avg DPS')+'</small></div></div>').join('');
  const warnings=data.status==='stale'?'<p class="wcl-notice">Showing the last successfully synchronized public reports.</p>':'';
- return hero+metrics+warnings+'<div class="wcl-columns"><section class="wcl-section">'+label('Recent Combat Reports',n(reports.length)+' synced')+
+ return hero+metrics+warnings+renderCombatLab(data,localPreview)+'<div class="wcl-columns"><section class="wcl-section">'+label('Recent Combat Reports',n(reports.length)+' synced')+
   '<div class="wcl-list">'+(recent||blank('No reports recorded','The next eligible public report will appear here.'))+'</div></section>'+
   '<section class="wcl-section">'+label('Raid Roster',n(members.length)+' matched')+'<div class="wcl-list">'+
   (leaders||blank('No linked profiles','Player averages will appear after their first verified boss kill.'))+'</div></section></div>'+
@@ -84,7 +85,7 @@ export function renderCharacterPerformance(data,profile,localPreview=false){
   bossRows(record.bosses||[],role)+'</section>';
  const recent='<section class="wcl-section">'+label('Recent Encounters')+'<div class="wcl-fight-list">'+
   (record.fights||[]).slice(0,8).map(f=>'<div class="wcl-fight-row"><div><strong>'+safe(f.boss)+'</strong><span>'+fmtDate(f.date)+(f.size?' · '+n(f.size)+' raiders':'')+'</span></div><div>'+metric(role==='healer'?f.hps:f.dps)+' <small>'+safe(role==='healer'?'HPS':'DPS')+'</small></div>'+link(f.url,'Full log')+'</div>').join('')+'</div></section>';
- return '<div class="wcl-character">'+cards+table+recent+upgradeTimeline(profile,record)+
+ return '<div class="wcl-character">'+renderCharacterLab(data,profile)+cards+table+recent+upgradeTimeline(profile,record)+
   '<p class="wcl-footnote">The listed role is inferred from observed combat roles, never the character class alone. These summaries are descriptive and do not grade player quality.</p></div>';
 }
 export function renderSessionCombat(data,session,localPreview=false){
