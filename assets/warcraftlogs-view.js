@@ -3,6 +3,7 @@
  * Presentations are independent of the original raid archive layout and data.
  */
 import {renderCombatLab,renderCharacterLab} from './combat-lab.js';
+import {portraitForName} from './character-portraits.js';
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=v=>Number.isFinite(Number(v))?Math.round(Number(v)).toLocaleString('en-US'):'—';
 const decimal=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Math.round(Number(v)).toLocaleString('en-US');
@@ -25,7 +26,7 @@ function status(data,localPreview=false){
  return {title:'No verified public reports yet',message:'Warcraft Logs summaries appear after a public report is matched to Abyss on US Normal.'};
 }
 const blank=(heading,message)=>'<div class="wcl-empty"><div class="wcl-orb" aria-hidden="true">✦</div><strong>'+safe(heading)+'</strong><p>'+safe(message)+'</p></div>';
-export function renderCombatInsights(data,localPreview=false){
+export function renderCombatInsights(data,localPreview=false,profiles=[]){
  const pending=status(data,localPreview),reports=localPreview?[]:(data?.reports||[]),members=localPreview?[]:(data?.characters||[]);
  const ready=!pending;
  const hero='<div class="wcl-hero"><div class="wcl-eyebrow">ABYSS / COMBAT INTELLIGENCE</div><h1>Combat Insights</h1><p>Our raids beyond the loot. Verified Warcraft Logs encounters, character performance, and progression across US Normal.</p><div class="wcl-hero-rule"><span>REALM · US NORMAL</span><span>PUBLIC LOGS ONLY</span><span>PLUSONE × WARCRAFT LOGS</span></div></div>';
@@ -39,9 +40,9 @@ export function renderCombatInsights(data,localPreview=false){
  const metrics='<div class="wcl-metric-grid">'+paper('PUBLIC REPORTS',n(stats.reports),'Verified source reports')+paper('BOSS KILLS',n(stats.kills),'Recorded encounters')+paper('PULLS / WIPES',n(stats.wipes),'Unsuccessful encounters')+paper('LINKED RAIDERS',n(stats.linkedCharacters),'Unique character profiles')+'</div>';
  const recent=reports.slice(0,10).map(r=>'<div class="wcl-report"><div class="wcl-report-mark">▤</div><div class="wcl-report-body"><div class="wcl-report-name">'+safe(r.title)+'</div><div class="wcl-sub">'+safe(r.zone)+' · '+fmtDate(r.date)+' · '+n(r.playerCount)+' matched raiders'+(r.linkedSessionId?' · PlusOne session linked':'')+'</div></div><div class="wcl-report-count">'+n(r.kills)+' <span>kills</span></div>'+link(r.url,'View report')+'</div>').join('');
  const leaders=members.slice().sort((a,b)=>b.kills-a.kills).slice(0,10).map((m,i)=>
-  '<div class="wcl-roster-row"><span class="wcl-index">'+String(i+1).padStart(2,'0')+'</span><div class="wcl-roster-info"><strong>'+safe(m.name)+'</strong><span class="wcl-role '+roleClass(m.primaryRole)+'">'+safe(roleName(m.primaryRole))+'</span></div><div class="wcl-roster-stat"><b>'+n(m.kills)+'</b><small>boss kills</small></div><div class="wcl-roster-stat"><b>'+metric(m.primaryRole==='healer'?m.avgHps:m.avgDps)+'</b><small>'+safe(m.primaryRole==='healer'?'avg HPS':'avg DPS')+'</small></div></div>').join('');
+  '<div class="wcl-roster-row"><span class="wcl-index">'+String(i+1).padStart(2,'0')+'</span><div class="wcl-roster-info wcl-roster-person">'+portraitForName(m.name,profiles,'sm')+'<span class="wcl-roster-copy"><strong>'+safe(m.name)+'</strong><span class="wcl-role '+roleClass(m.primaryRole)+'">'+safe(roleName(m.primaryRole))+'</span></span></div><div class="wcl-roster-stat"><b>'+n(m.kills)+'</b><small>boss kills</small></div><div class="wcl-roster-stat"><b>'+metric(m.primaryRole==='healer'?m.avgHps:m.avgDps)+'</b><small>'+safe(m.primaryRole==='healer'?'avg HPS':'avg DPS')+'</small></div></div>').join('');
  const warnings=data.status==='stale'?'<p class="wcl-notice">Showing the last successfully synchronized public reports.</p>':'';
- return hero+metrics+warnings+renderCombatLab(data,localPreview)+'<div class="wcl-columns"><section class="wcl-section">'+label('Recent Combat Reports',n(reports.length)+' synced')+
+ return hero+metrics+warnings+renderCombatLab(data,localPreview,profiles)+'<div class="wcl-columns"><section class="wcl-section">'+label('Recent Combat Reports',n(reports.length)+' synced')+
   '<div class="wcl-list">'+(recent||blank('No reports recorded','The next eligible public report will appear here.'))+'</div></section>'+
   '<section class="wcl-section">'+label('Raid Roster',n(members.length)+' matched')+'<div class="wcl-list">'+
   (leaders||blank('No linked profiles','Player averages will appear after their first verified boss kill.'))+'</div></section></div>'+
