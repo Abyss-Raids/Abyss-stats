@@ -96,3 +96,82 @@
 .gear-card .enchant-link:hover{color:#91f2ae!important;text-decoration:underline!important;text-underline-offset:2px}
 .gear-card .enchant-link:focus-visible{outline:2px solid #d4b173;outline-offset:3px;border-radius:2px}
 .gear-card .enchant-title{white-space:normal;overflow-wrap:anywhere}
+
+
+/* Warcraft Logs / Combat Insights — restrained public-release styling. */
+.wcl-hero{position:relative;overflow:hidden;padding:30px 34px 24px;border:1px solid #776343;border-radius:7px;background:radial-gradient(ellipse at 92% 16%,#9a754025,transparent 58%),linear-gradient(138deg,#292820,#161b19);margin-bottom:17px}
+.wcl-hero::after{content:"⚔";position:absolute;right:32px;top:-29px;color:#c4a06310;font-size:210px;line-height:1;pointer-events:none}
+.wcl-hero>*{position:relative;z-index:1}
+.wcl-eyebrow{font-size:calc(10px * var(--fate-font-scale,1));text-transform:uppercase;letter-spacing:2px;color:#d9ae6d;font-weight:800}
+.wcl-hero h1{font:500 calc(38px * var(--fate-font-scale,1)) var(--serif);color:#f1ddb3;margin:8px 0}
+.wcl-hero p{color:#b9b3a3;max-width:670px;font-size:calc(13px * var(--fate-font-scale,1));line-height:1.65;margin:0}
+.wcl-hero-rule{border-top:1px solid #514531;margin-top:25px;padding-top:13px;display:flex;gap:18px;flex-wrap:wrap}
+.wcl-hero-rule span{font-size:calc(9px * var(--fate-font-scale,1));letter-spacing:1.4px;color:#b79a67;font-weight:750}
+.wcl-metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}
+.wcl-metric{background:linear-gradient(150deg,#2c2c25,#1d211c);border:1px solid #554832;border-radius:5px;padding:16px;min-width:0;display:flex;flex-direction:column;gap:7px}
+.wcl-metric>span{color:#a69b87;text-transform:uppercase;font-size:calc(10px * var(--fate-font-scale,1));letter-spacing:.7px;font-weight:700}
+.wcl-metric strong{font:500 calc(25px * var(--fate-font-scale,1)) var(--serif);color:#f1d9aa;overflow-wrap:anywhere}
+.wcl-metric small{color:#8e988c;font-size:calc(10px * var(--fate-font-scale,1))}
+.wcl-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.9fr);align-items:start;gap:18px}
+.wcl-section{background:#1a1d19;border:1px solid #544730;border-radius:6px;padding:18px;min-width:0;margin:15px 0}
+.wcl-columns .wcl-section{margin:0}
+.wcl-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:1px solid #4b3d2c;padding:0 0 13px;margin-bottom:10px}
+.wcl-title-row h2{font:500 calc(21px * var(--fate-font-scale,1)) var(--serif);color:#edc98d;margin:0}
+.wcl-title-row>span{font-size:calc(10px * var(--fate-font-scale,1));color:#a99b83;text-transform:uppercase}
+.wcl-report{display:flex;align-items:center;gap:12px;padding:14px 6px;border-bottom:1px solid #37352b;min-width:0}
+.wcl-report:last-child{border-bottom:0}
+.wcl-report-mark{flex:none;width:36px;height:36px;display:grid;place-items:center;background:#403421;border:1px solid #6c593c;color:#ddb673;border-radius:5px}
+.wcl-report-body{flex:1;min-width:0}
+.wcl-report-name,.wcl-report-body strong{font-size:calc(13px * var(--fate-font-scale,1));font-weight:800;color:#dfd0b5}
+.wcl-sub{font-size:calc(11px * var(--fate-font-scale,1));color:#a59e8d;margin-top:4px;line-height:1.5}
+.wcl-report-count{text-align:center;white-space:nowrap;color:#e9cb8c;font-size:calc(16px * var(--fate-font-scale,1));font-weight:800}
+.wcl-report-count span{font-size:calc(10px * var(--fate-font-scale,1));display:block;text-transform:uppercase;color:#aaa18f}
+.wcl-link{color:#ddb87d;white-space:nowrap;font-size:calc(11px * var(--fate-font-scale,1));font-weight:750;text-decoration:none!important;border:1px solid #755e3a;padding:7px 9px;border-radius:4px;background:#4b3d292c}
+.wcl-link:hover{background:#52402a;color:#f3d19c}
+.wcl-link:focus-visible{outline:2px solid #efcb8e;outline-offset:2px}
+.wcl-roster-row{display:flex;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid #37352b}
+.wcl-roster-row:last-child{border-bottom:0}
+.wcl-index{font:500 calc(18px * var(--fate-font-scale,1)) var(--serif);color:#b39a66;width:26px;flex:none}
+.wcl-roster-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.wcl-roster-info strong{font-size:calc(12px * var(--fate-font-scale,1));color:#e3d6bd}
+.wcl-role{font-size:calc(10px * var(--fate-font-scale,1));color:#b6b0a0}
+.wcl-role.healer{color:#8cdcb0}.wcl-role.dps{color:#dabd81}.wcl-role.tank{color:#95bff0}
+.wcl-roster-stat{text-align:right;min-width:55px;display:flex;flex-direction:column;gap:3px}
+.wcl-roster-stat b{font-size:calc(13px * var(--fate-font-scale,1));color:#ddd2b9}
+.wcl-roster-stat small{font-size:calc(9px * var(--fate-font-scale,1));color:#928e7c}
+.wcl-empty{display:flex;min-height:180px;align-items:center;justify-content:center;text-align:center;flex-direction:column;padding:27px 14px}
+.wcl-orb{width:54px;height:54px;border:1px solid #796039;border-radius:50%;background:radial-gradient(circle,#644c2e,#29271d);display:grid;place-items:center;color:#d9b171;margin-bottom:15px}
+.wcl-empty strong{font:500 calc(21px * var(--fate-font-scale,1)) var(--serif);color:#e9c88e}
+.wcl-empty p{font-size:calc(12px * var(--fate-font-scale,1));line-height:1.65;color:#aaa595;max-width:490px}
+.wcl-tab-panel{background:transparent!important;border:none!important;padding:0!important}
+.wcl-character>.wcl-section{margin:12px 0}
+.wcl-char-metrics{margin:0 0 13px}
+.wcl-helper{color:#a9a392;font-size:calc(11px * var(--fate-font-scale,1));line-height:1.5;margin:0 0 13px}
+.wcl-boss-row{padding:15px 3px;border-bottom:1px solid #3e382d}
+.wcl-boss-row:last-child{border-bottom:0}
+.wcl-boss-top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:10px}
+.wcl-boss-top>div:first-child{display:flex;flex-direction:column;gap:4px}
+.wcl-boss-top strong{color:#dfd3bc;font-size:calc(13px * var(--fate-font-scale,1))}
+.wcl-boss-top span{color:#aaa091;font-size:calc(10px * var(--fate-font-scale,1))}
+.wcl-boss-stat{color:#d8be86;white-space:nowrap;font-size:calc(15px * var(--fate-font-scale,1));font-weight:800}
+.wcl-boss-stat small{font-size:calc(9px * var(--fate-font-scale,1));text-transform:uppercase;color:#a7a18d}
+.wcl-track{height:5px;background:#39382f;border-radius:999px;overflow:hidden}
+.wcl-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#857047,#e7bf79)}
+.wcl-fight-row{display:flex;align-items:center;gap:12px;border-bottom:1px solid #39352d;padding:12px 3px}
+.wcl-fight-row:last-child{border-bottom:0}
+.wcl-fight-row>div:first-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.wcl-fight-row strong{color:#e0d2bc;font-size:calc(12px * var(--fate-font-scale,1))}
+.wcl-fight-row span,.wcl-fight-row small{font-size:calc(10px * var(--fate-font-scale,1));color:#a5a294}
+.wcl-fight-row>div:nth-child(2){white-space:nowrap;color:#dbbd81;font-weight:800}
+.wcl-upgrade-row{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:13px 0;border-bottom:1px solid #39352d}
+.wcl-upgrade-row strong{font-size:calc(12px * var(--fate-font-scale,1));color:#dcd2bb}
+.wcl-upgrade-row p{font-size:calc(11px * var(--fate-font-scale,1));color:#c7ab7e;margin:6px 0;overflow-wrap:anywhere}
+.wcl-upgrade-row small,.wcl-muted{font-size:calc(10px * var(--fate-font-scale,1));color:#928e81}
+.wcl-correlated{font-size:calc(10px * var(--fate-font-scale,1));color:#88d6a2}
+.wcl-footnote,.wcl-notice{font-size:calc(11px * var(--fate-font-scale,1));line-height:1.6;color:#aaa18e;margin-top:13px}
+.wcl-mini-metrics{display:flex;gap:12px}
+.wcl-mini-metrics .wcl-metric{min-width:132px}
+.wcl-raid-panel{margin:17px 0}
+@media(max-width:1280px){.wcl-columns{grid-template-columns:1fr}}
+@media(max-width:900px){.wcl-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wcl-hero{padding:23px}}
+@media(max-width:580px){.wcl-metric-grid{gap:8px}.wcl-metric{padding:11px}.wcl-metric strong{font-size:calc(20px * var(--fate-font-scale,1))}.wcl-hero h1{font-size:calc(29px * var(--fate-font-scale,1))}.wcl-report{flex-wrap:wrap}.wcl-report .wcl-link{margin-left:45px}.wcl-hero-rule{gap:7px}.wcl-hero-rule span{font-size:8px}.wcl-upgrade-row{align-items:flex-start;flex-direction:column}.wcl-fight-row{flex-wrap:wrap}.wcl-raid-panel{padding:12px}}

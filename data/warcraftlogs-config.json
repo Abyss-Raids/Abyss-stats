@@ -1,0 +1,11 @@
+{
+  "schema": "AbyssWarcraftLogsConfig-1",
+  "guildName": "Abyss",
+  "region": "US",
+  "serverSlug": "normal",
+  "guildId": null,
+  "reportCodes": [],
+  "historyDays": 90,
+  "sessionLinks": {},
+  "notes": "Set guildId to the verified Warcraft Logs Forever guild ID or add specific public report codes. Do not guess based on guild name alone. OAuth secrets are stored only in GitHub Actions secrets."
+}

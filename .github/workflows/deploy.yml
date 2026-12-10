@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '0 9,21 * * *'
 
 permissions:
   contents: read
@@ -35,6 +37,13 @@ jobs:
         run: npm run build
         env:
           ABYSS_RESOLVE_ITEMS: '1'
+      - name: Synchronize verified public Warcraft Logs reports
+        run: npm run sync:wcl
+        env:
+          WCL_CLIENT_ID: ${{ secrets.WCL_CLIENT_ID }}
+          WCL_CLIENT_SECRET: ${{ secrets.WCL_CLIENT_SECRET }}
+          WCL_GUILD_ID: ${{ vars.WCL_GUILD_ID }}
+          WCL_REPORT_CODES: ${{ vars.WCL_REPORT_CODES }}
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload generated public site
