@@ -4,7 +4,7 @@ import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlayerRoles,reportUrl} from '../assets/warcraftlogs-data.js';
-import {normalizeFightStats,syncWarcraftLogs,makeGraphClient} from '../scripts/sync-warcraft-logs.mjs';
+import {normalizeFightStats,syncWarcraftLogs,makeGraphClient,parseGuildUrl,resolveGuildIdentity} from '../scripts/sync-warcraft-logs.mjs';
 const reportCode='AbCdEFGH1234567';
 const start=Date.parse('2026-12-09T05:30:00Z');
 function catalog(){
@@ -151,4 +151,68 @@ test('site includes complete WCL UI and static build publishes public data endpo
  assert.match(src,/renderSessionCombat/);assert.match(src,/data\/warcraftlogs\.json/);
  assert.match(html,/data-page="logs"/);
  assert.match(build,/warcraftlogs-view\.js/);assert.match(build,/warcraftlogs\.json/);
+});
+
+test('owner-provided Forever guild URL is accepted without guessing a numeric ID',()=>{
+ assert.deepEqual(parseGuildUrl('https://forever.warcraftlogs.com/guild/us/normal/abyss'),{
+  guildName:'Abyss',region:'US',serverSlug:'normal'
+ });
+ assert.deepEqual(parseGuildUrl('https://forever.warcraftlogs.com/guild/us/normal/abyss/'),{
+  guildName:'Abyss',region:'US',serverSlug:'normal'
+ });
+ for(const url of [
+  'https://classic.warcraftlogs.com/guild/us/normal/abyss',
+  'https://forever.warcraftlogs.com/guild/us/pvp/abyss',
+  'https://forever.warcraftlogs.com/guild/us/normal/another',
+  'https://forever.warcraftlogs.com/guild/us/normal/abyss?preview=1',
+  'javascript:alert(1)'
+ ])assert.throws(()=>parseGuildUrl(url),/guild|Guild|Forever/);
+});
+test('authenticated Forever lookup verifies guild name, realm, region and optional pinned ID',async()=>{
+ const expected={id:999,name:'Abyss',server:{slug:'normal',region:{slug:'US'}}};
+ const result=await resolveGuildIdentity(async(query,vars)=>{
+  assert.match(query,/guildData/);
+  assert.deepEqual(vars,{name:'Abyss',serverSlug:'normal',serverRegion:'US'});
+  return {guildData:{guild:expected}};
+ },{guildName:'Abyss',serverSlug:'normal',region:'US'});
+ assert.equal(result,999);
+ for(const wrong of [
+  {...expected,id:998},{...expected,name:'Another'},
+  {...expected,server:{slug:'pvp',region:{slug:'US'}}},
+  {...expected,server:{slug:'normal',region:{slug:'EU'}}}
+ ]){
+  const params={guildName:'Abyss',serverSlug:'normal',region:'US',guildId:wrong.id===998?999:null};
+  await assert.rejects(()=>resolveGuildIdentity(async()=>({guildData:{guild:wrong}}),params),/identity|conflicts/);
+ }
+});
+test('owner URL activates WCL guild discovery using the Forever GraphQL endpoint with no preknown ID',async()=>{
+ const baseDir=tempRoot();
+ const cfgPath=path.join(baseDir,'data','warcraftlogs-config.json');
+ const cfg=JSON.parse(readFileSync(cfgPath,'utf8'));
+ cfg.guildUrl='https://forever.warcraftlogs.com/guild/us/normal/abyss';
+ writeFileSync(cfgPath,JSON.stringify(cfg));
+ let calls=0,guildResolved=false;
+ const fetchImpl=async(url,init)=>{
+  if(url.includes('/oauth/token'))return {ok:true,status:200,json:async()=>({access_token:'MOCK_ACCESS_TOKEN'})};
+  assert.equal(url,'https://forever.warcraftlogs.com/api/v2/client');
+  const {query,variables}=JSON.parse(init.body);calls++;
+  if(query.includes('AbyssGuildIdentity')){
+   guildResolved=true;
+   assert.deepEqual(variables,{name:'Abyss',serverSlug:'normal',serverRegion:'US'});
+   return {ok:true,status:200,json:async()=>({data:{guildData:{guild:{id:999,name:'Abyss',server:{slug:'normal',region:{slug:'US'}}}}}})};
+  }
+  if(query.includes('AbyssGuildReports')){
+   assert.equal(variables.guildID,999);
+   return {ok:true,status:200,json:async()=>({data:{reportData:{reports:{data:[],has_more_pages:false}}}})};
+  }
+  throw Error('Unexpected WCL GraphQL operation');
+ };
+ const view=await syncWarcraftLogs({baseDir,env:{WCL_CLIENT_ID:'MOCK_ID',WCL_CLIENT_SECRET:'MOCK_SECRET'},fetchImpl,logger:()=>{}});
+ assert.equal(guildResolved,true);
+ assert.equal(calls,2);
+ assert.equal(view.status,'no_verified_reports');
+ assert.equal(view.guild.id,999);
+ const serialized=readFileSync(path.join(baseDir,'dist','data','warcraftlogs.json'),'utf8');
+ assert.ok(!serialized.includes('MOCK_SECRET'));
+ assert.ok(!serialized.includes('MOCK_ACCESS_TOKEN'));
 });
