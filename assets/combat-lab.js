@@ -180,9 +180,10 @@ export function renderCombatLab(data,localPreview=false){
    '<h2>Combat Analytics Lab</h2><p>No verified combat pulls are available in this dataset. This lab populates with authenticated public Warcraft Logs encounter records after the next successful synchronization.</p></section>';
  }
  const all=lab.pulls||[],bosses=lab.bosses||[],o=lab.overview||{};
- const sel=selection(all,bosses);
+ const sel=selection(all,bosses),demo=data?.demo===true;
  return '<section class="lab-shell" id="combat-lab">'+
-  '<div class="lab-banner"><div><div class="lab-kicker"><i></i> ABYSS / THE WAR ROOM <span>•</span> LIVE ARCHIVE</div>'+
+  (demo?'<div class="lab-demo-warning">SHOWCASE MODE · ALL COMBAT FIGURES, GRAPHS, CHARACTERS AND ENCOUNTERS ARE SYNTHETIC DEMONSTRATION DATA</div>':'')+
+  '<div class="lab-banner"><div><div class="lab-kicker"><i></i> ABYSS / THE WAR ROOM <span>•</span> '+(demo?'ILLUSTRATIVE PREVIEW':'LIVE ARCHIVE')+'</div>'+
   '<h2>Combat Analytics Lab</h2><p>Pull-by-pull intelligence. Real guild damage, throughput, fight timelines, raid performance and progression from verified public Warcraft Logs.</p></div>'+
   '<div class="lab-banner-count"><b>'+num(o.pulls)+'</b><span>LOGGED BOSS PULLS</span></div></div>'+
   '<div class="lab-stats">'+field('TOTAL RAID DAMAGE',compact(o.totalDamage),'Across kills + wipes')+
