@@ -88,6 +88,16 @@ const ANALYTICS_TABLE_QUERY=[
  'casts:table(dataType:Casts,viewBy:Source,fightIDs:[$fightId])',
  '}}}'
 ].join(' ');
+const ANALYTICS_ABILITIES_QUERY=[
+ 'query AbyssFightAbilities($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'abilities:table(dataType:DamageDone,viewBy:Ability,fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
+const ANALYTICS_DEATHS_QUERY=[
+ 'query AbyssFightDeaths($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'events(dataType:Deaths,fightIDs:[$fightId],limit:1000)',
+ '}}}'
+].join(' ');
 const ANALYTICS_GRAPH_QUERY=[
  'query AbyssFightAdvancedGraphs($code:String!,$fightId:Int!){reportData{report(code:$code){',
  'damageGraph:graph(dataType:DamageDone,fightIDs:[$fightId])',
@@ -211,6 +221,29 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
    const taken=compactWclGraph(raw.takenGraph,names);
    detailed.graphs={damage,healing,taken};
   }catch(e){detailed.graphs={};}
+  try{
+   const x=await graph(ANALYTICS_ABILITIES_QUERY,{code,fightId:fight.id});
+   detailed.abilities=normalizeWclTable(x?.reportData?.report?.abilities)
+    .filter(r=>r.total>0).sort((a,b)=>b.total-a.total).slice(0,12)
+    .map(a=>({name:string(a.name)||'Ability '+a.id,id:a.id,total:a.total}));
+  }catch(e){detailed.abilities=[];}
+  try{
+   const x=await graph(ANALYTICS_DEATHS_QUERY,{code,fightId:fight.id});
+   const ev=x?.reportData?.report?.events;
+   const events=Array.isArray(ev?.data)?ev.data:[];
+   const counts=new Map();
+   detailed.deathEvents=events.filter(e=>String(e?.type||'').toLowerCase()==='death')
+    .slice(0,60).map(e=>{
+     const id=num(e.targetID??e.targetId??e.sourceID);
+     if(id!==null)counts.set(id,(counts.get(id)||0)+1);
+     const name=actors.find(a=>num(a.id)===id)?.name||'Unknown';
+     return {actorId:id,name:string(name),timeMs:num(e.timestamp)===null?null:Math.max(0,num(e.timestamp)-fight.startTime)};
+    });
+   for(const player of detailed.players){
+    if(counts.has(player.id))player.deaths=counts.get(player.id);
+    else if(events.length)player.deaths=0;
+   }
+  }catch(e){detailed.deathEvents=[];}
   out.fights.push(detailed);
  }
  await saveJson(file,out);
