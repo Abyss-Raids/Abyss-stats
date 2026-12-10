@@ -54,6 +54,14 @@ const REPORTS_QUERY=[
  'data{code revision title startTime endTime visibility guild{id name server{slug region{slug}}} zone{name}}',
  'has_more_pages}}}'
 ].join(' ');
+// The same public WCL GraphQL API permits listing by guild name + server.
+// This does not assume that a numeric ID must already be searchable.
+const REPORTS_BY_NAME_QUERY=[
+ 'query AbyssReportsByName($guildName:String!,$serverSlug:String!,$serverRegion:String!,$limit:Int!,$page:Int!,$startTime:Float){',
+ 'reportData{reports(guildName:$guildName,guildServerSlug:$serverSlug,guildServerRegion:$serverRegion,limit:$limit,page:$page,startTime:$startTime){',
+ 'data{code guild{id name server{slug region{slug}}}} has_more_pages',
+ '}}}'
+].join(' ');
 const REPORT_QUERY=[
  'query AbyssReport($code:String!){reportData{report(code:$code){',
  'code revision title startTime endTime visibility zone{name}',
@@ -152,7 +160,10 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
  const fights=(report.fights||[]).filter(f=>num(f.encounterID)>0).slice(0,remainingFights);
  const out={code,title:string(report.title),revision:report.revision,startTime:num(report.startTime),
   endTime:num(report.endTime),zone:{name:string(report.zone?.name)},
-  guild:report.guild?{id:num(report.guild.id),name:string(report.guild.name)}:null,fights:[],complete:true};
+  guild:report.guild?{id:num(report.guild.id),name:string(report.guild.name),
+   server:report.guild.server?{slug:string(report.guild.server.slug),
+    region:{slug:string(report.guild.server.region?.slug)}}:null}:null,
+  fights:[],complete:true};
  for(const fight of fights){
   let parsed;
   try{parsed=await graph(FIGHT_QUERY,{code,fightId:fight.id});}
@@ -173,6 +184,29 @@ export async function discoverCodes(graph,guildId,days=90){
   page++;
  }
  return [...new Set(rows)].slice(0,REPORT_LIMIT);
+}
+/** Name+realm report fallback for WCL guilds without an indexed guild ID.
+ * Every returned report must still identify Abyss / US Normal.
+ */
+export async function discoverCodesByName(graph,{guildName='Abyss',serverSlug='normal',region='US',days=90}={}){
+ const start=Date.now()-Math.min(180,Math.max(7,days))*86400000;
+ const codes=[];let page=1;
+ while(page<=3&&codes.length<REPORT_LIMIT){
+  const data=await graph(REPORTS_BY_NAME_QUERY,{
+   guildName,serverSlug,serverRegion:region,limit:12,page,startTime:start
+  });
+  const rows=data?.reportData?.reports??{};
+  for(const row of rows.data||[]){
+   const guild=row?.guild,server=guild?.server;
+   const verified=String(guild?.name||'').trim().toLowerCase()===guildName.toLowerCase()
+    &&String(server?.slug||'').toLowerCase()===serverSlug.toLowerCase()
+    &&String(server?.region?.slug||'').toLowerCase()===region.toLowerCase();
+   if(verified&&safeCode(row.code))codes.push(row.code);
+  }
+  if(!rows.has_more_pages)break;
+  page++;
+ }
+ return [...new Set(codes)].slice(0,REPORT_LIMIT);
 }
 /** Dependency-injected for deterministic CI tests. */
 export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=root,logger=message=>console.log(message)}={}){
@@ -198,11 +232,30 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    const graph=makeGraphClient(token,fetchImpl);
    // Resolve the user-supplied Forever guild URL with the authenticated API.
    // Never use a guessed numeric ID or a similarly named Classic/Retail guild.
-   const resolvedGuildId=ownerGuild
-    ?await resolveGuildIdentity(graph,{...ownerGuild,guildId})
-    :guildId;
+   let resolvedGuildId=guildId;
+   let guildLookupWarning='';
+   let byNameCodes=[];
+   if(ownerGuild){
+    try{resolvedGuildId=await resolveGuildIdentity(graph,{...ownerGuild,guildId});}
+    catch(e){
+     // Exact URL is owner-supplied. Some WCL games omit guilds from
+     // guildData.guild even when public reports can be listed by name.
+     // A *conflicting* ID/realm is a hard failure, never a fallback.
+     if(!String(e.message).includes('was not found'))throw e;
+     guildLookupWarning='The public guild ID was not indexed by the Warcraft Logs API; checked verified guild reports by name and realm instead.';
+     logger('WCL guild ID lookup returned no match; checking public reports for Abyss / US Normal.');
+    }
+   }
    config.guildId=resolvedGuildId;
-   const codes=[...new Set([...config.reportCodes,...(resolvedGuildId!==null?await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90):[])])].slice(0,REPORT_LIMIT);
+   if(resolvedGuildId===null&&ownerGuild){
+    try{byNameCodes=await discoverCodesByName(graph,{...ownerGuild,days:cfg.historyDays??90});}
+    catch(e){guildLookupWarning='Warcraft Logs did not provide a usable guild listing. Add a verified public report code to activate combat summaries.';logger('WCL named report lookup unavailable: '+e.message);}
+   }
+   const discovered=resolvedGuildId!==null?await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90):byNameCodes;
+   const codes=[...new Set([...config.reportCodes,...discovered])].slice(0,REPORT_LIMIT);
+   // The report code from the owner-verified name/realm listing is also
+   // an explicit candidate, but each report is re-validated before inclusion.
+   config.reportCodes=[...new Set([...config.reportCodes,...byNameCodes])];
    const reports=[];let remaining=FIGHT_LIMIT;
    for(const code of codes){
     if(remaining<=0)break;
@@ -215,7 +268,14 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    const sessionIndex=await readJson(path.join(distData,'sessions','index.json'),[]);
    const sessions=await Promise.all(sessionIndex.map(async s=>readJson(path.join(distData,'sessions',s.id+'.json'),null)));
    summary=buildWarcraftLogsView({characters,sessionRecords:sessions.filter(Boolean)},reports,config);
+   if(guildLookupWarning)summary.warnings.push(guildLookupWarning);
    if(reports.length&&!summary.reports.length)summary.warnings.push('Reports were found but no verified Abyss characters could be linked.');
+   // An unverified guild lookup is not an API outage. Explain the missing
+   // report linkage instead of displaying a misleading generic error.
+   if(!summary.reports.length&&resolvedGuildId===null&&ownerGuild){
+    summary.status='no_verified_reports';
+    summary.warnings.push('No verified public Abyss combat reports were discoverable. Public logs must be uploaded and associated with Abyss on Warcraft Logs.');
+   }
    if(summary.reports.length)await saveJson(path.join(cache,'last-success.json'),summary);
   }catch(e){
    logger('Warcraft Logs sync unavailable: '+e.message);
@@ -224,6 +284,7 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
    }else summary=emptyWarcraftLogs('temporarily_unavailable','Public logs could not be synchronized. Existing raid data remains available.');
   }
  }
+ if(cfg.guildUrl&&summary?.guild)summary.guild.url=cfg.guildUrl;
  await saveJson(path.join(distData,'warcraftlogs.json'),summary);
  logger('WARCRAFT LOGS: '+summary.status+'; reports '+(summary.overview?.reports||0)+'; linked characters '+(summary.overview?.linkedCharacters||0));
  // Make the actual synchronization result visible on the Actions run summary.
