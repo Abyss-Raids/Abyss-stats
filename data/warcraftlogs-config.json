@@ -7,5 +7,6 @@
   "reportCodes": [],
   "historyDays": 90,
   "sessionLinks": {},
-  "notes": "Set guildId to the verified Warcraft Logs Forever guild ID or add specific public report codes. Do not guess based on guild name alone. OAuth secrets are stored only in GitHub Actions secrets."
+  "notes": "The guild URL was supplied by the guild owner. At sync, the Forever GraphQL API must resolve Abyss on US Normal and verify its guild ID; never guess an ID. OAuth client ID/secret remain GitHub Actions Secrets, never this public file.",
+  "guildUrl": "https://forever.warcraftlogs.com/guild/us/normal/abyss"
 }
