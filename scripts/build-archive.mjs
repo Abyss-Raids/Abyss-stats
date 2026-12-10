@@ -34,6 +34,28 @@ function recognized(v){
  if(['loot','lootHistory','awards','drops','entries','lootEntries'].some(k=>Array.isArray(v[k])&&v[k].length))return true;
  return false;
 }
+// Fail the build if the entry HTML or a static JavaScript import points to an
+// asset we forgot to publish. This catches silent blank-screen regressions.
+async function verifyPublishedAssets(root){
+ const html=await fs.readFile(path.join(root,'index.html'),'utf8');
+ const entryAssets=[...html.matchAll(/\\b(?:href|src)=[\"'](assets\\/[^\\\"'?#]+)[\"']/g)].map(m=>m[1]);
+ const visited=new Set();
+ async function check(relative){
+  const full=path.resolve(root,relative);
+  if(!full.startsWith(root+path.sep))throw Error('Invalid published asset path: '+relative);
+  let contents;
+  try{contents=await fs.readFile(full,'utf8');}
+  catch(e){if(e.code==='ENOENT')throw Error('Missing published asset: '+relative);throw e;}
+  if(!relative.endsWith('.js')||visited.has(relative))return;
+  visited.add(relative);
+  const imports=contents.matchAll(/(?:^|\\n)\\s*(?:import|export)\\s+(?:[^'\";]*?\\s+from\\s*)?[\"'](\\.[^\\\"']+)[\"']/g);
+  for(const match of imports){
+   const dependency=path.posix.normalize(path.posix.join(path.posix.dirname(relative),match[1]));
+   await check(dependency);
+  }
+ }
+ for(const asset of entryAssets)await check(asset);
+}
 export async function build(){
  await fs.mkdir(dir,{recursive:true});
  const paths=await gather(dir); const seen=new Set(), sources=[],archiveRecords=[];let duplicates=0,bytes=0,archiveFiles=0;
@@ -96,7 +118,9 @@ export async function build(){
  await fs.copyFile(path.join(repo,'index.html'),path.join(temp,'index.html'));
   try { await fs.copyFile(path.join(repo,'404.html'),path.join(temp,'404.html')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
- for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','warcraftlogs-data.js','warcraftlogs-view.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ // Keep the published asset list in sync with the browser's module graph.
+ for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','warcraftlogs-data.js','warcraftlogs-view.js','combat-lab.js','combat-analytics.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','combat-lab.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ await verifyPublishedAssets(temp);
  await fs.writeFile(path.join(temp,'.nojekyll'),'');
  // Raw exports remain in raid-exports within Git. Do not duplicate them into the public site.
  // Legacy PlusOne web-archive-v1 inputs are still recognized by unwrapImports.
