@@ -198,6 +198,7 @@ export function renderCombatLab(data,localPreview=false){
   field('WIPE COUNT',num(o.wipes),'All logged boss attempts')+
   field('KILL RATE',o.successRate===null?'—':fix(o.successRate)+'%','Successful boss pulls')+
   field('TIME IN COMBAT',num(Math.round((o.totalCombatSeconds??0)/60))+'m','Logged boss-fight minutes')+'</div>'+
+  (o.duplicatesSkipped?'<p class="lab-dedupe-note">DATA QUALITY · '+num(o.duplicatesSkipped)+' duplicate WCL report uploads excluded from pull totals.</p>':'')+
   '<section class="lab-panel">'+title('Boss Progression','Kill conversion, fastest kills, total group damage and peak guild DPS')+progression(bosses)+'</section>'+
   '<section class="lab-panel">'+title('Raid Throughput — Every Pull','Group DPS = combined logged damage ÷ elapsed fight duration. Includes wipes and kills.')+
     controls(lab,sel)+barChart(sel.pulls,sel.current?.key)+'</section>'+
