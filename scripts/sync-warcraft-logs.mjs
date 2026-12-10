@@ -6,7 +6,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlayerRoles} from '../assets/warcraftlogs-data.js';
-import {buildCombatLab,compactWclGraph} from '../assets/combat-analytics.js';
+import {buildCombatLab,compactWclGraph,parseOfficialRankings} from '../assets/combat-analytics.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 // GraphQL is game-specific. Using www would search a different WoW game.
@@ -91,6 +91,12 @@ const ANALYTICS_TABLE_QUERY=[
 const ANALYTICS_ABILITIES_QUERY=[
  'query AbyssFightAbilities($code:String!,$fightId:Int!){reportData{report(code:$code){',
  'abilities:table(dataType:DamageDone,viewBy:Ability,fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
+const ANALYTICS_RANKINGS_QUERY=[
+ 'query AbyssOfficialFightRankings($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'dpsRanks:rankings(fightIDs:[$fightId],playerMetric:dps)',
+ 'hpsRanks:rankings(fightIDs:[$fightId],playerMetric:hps)',
  '}}}'
 ].join(' ');
 const ANALYTICS_DEATHS_QUERY=[
@@ -187,7 +193,7 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
  if(!report||report.visibility!=='public')return null;
  if(expectedGuild!==null&&num(report.guild?.id)!==expectedGuild)return null;
  const cached=await readJson(file,null);
- if(cached?.revision===report.revision&&cached?.complete&&cached?.analyticsVersion===2&&Array.isArray(cached.fights))return cached;
+ if(cached?.revision===report.revision&&cached?.complete&&cached?.analyticsVersion===3&&Array.isArray(cached.fights))return cached;
  const actors=(report.masterData?.actors||[]).filter(a=>a&&a.type==='Player');
  const fights=(report.fights||[]).filter(f=>num(f.encounterID)>0).slice(0,remainingFights);
  const out={code,title:string(report.title),revision:report.revision,startTime:num(report.startTime),
@@ -195,7 +201,7 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
   guild:report.guild?{id:num(report.guild.id),name:string(report.guild.name),
    server:report.guild.server?{slug:string(report.guild.server.slug),
     region:{slug:string(report.guild.server.region?.slug)}}:null}:null,
-  fights:[],complete:true,analyticsVersion:2};
+  fights:[],complete:true,analyticsVersion:3};
  for(const fight of fights){
   let parsed;
   try{parsed=await graph(FIGHT_QUERY,{code,fightId:fight.id});}
@@ -244,6 +250,24 @@ async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
     else if(events.length)player.deaths=0;
    }
   }catch(e){detailed.deathEvents=[];}
+  if(fight.kill===true){
+   try{
+    const response=await graph(ANALYTICS_RANKINGS_QUERY,{code,fightId:fight.id});
+    const row=response?.reportData?.report||{};
+    const names=actors.map(a=>a.name);
+    const dpsRanks=parseOfficialRankings(row.dpsRanks,names);
+    const hpsRanks=parseOfficialRankings(row.hpsRanks,names);
+    for(const player of detailed.players){
+     const key=String(player.name||'').normalize('NFKC').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
+     const rank=player.role==='healer'?hpsRanks.get(key):dpsRanks.get(key);
+     if(rank){
+      player.rankPercent=rank.rankPercent;
+      player.rankPosition=rank.rankPosition;
+      player.rankOutOf=rank.rankOutOf;
+     }
+    }
+   }catch(e){/* Rankings may be pending, unprocessed, or unavailable for this ruleset. */}
+  }
   out.fights.push(detailed);
  }
  await saveJson(file,out);
