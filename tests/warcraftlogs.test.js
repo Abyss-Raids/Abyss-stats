@@ -107,10 +107,13 @@ test('without credentials writes a valid public empty-state summary, no web call
  assert.equal(view.status,'needs_guild');
  assert.equal(readFileSync(path.join(baseDir,'dist','data','warcraftlogs.json'),'utf8').includes('needs_guild'),true);
 });
-test('configured but missing client credentials remains safe for automatic deployment',async()=>{
- const baseDir=tempRoot(999);
- const view=await syncWarcraftLogs({baseDir,env:{},fetchImpl:async()=>{throw Error('Unexpected call')},logger:()=>{}});
+test('configured but missing client credentials remains safe and visible in the Actions summary',async()=>{
+ const baseDir=tempRoot(999),summaryFile=path.join(baseDir,'action-summary.md');
+ const view=await syncWarcraftLogs({baseDir,env:{GITHUB_STEP_SUMMARY:summaryFile},fetchImpl:async()=>{throw Error('Unexpected call')},logger:()=>{}});
  assert.equal(view.status,'needs_credentials');
+ const summary=readFileSync(summaryFile,'utf8');
+ assert.match(summary,/Not connected: GitHub Actions credentials missing/);
+ assert.match(summary,/This result is separate from the website deployment status/);
 });
 test('mock WCL OAuth and GraphQL sync links public report without publishing secrets',async()=>{
  const baseDir=tempRoot(999);
