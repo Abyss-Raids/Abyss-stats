@@ -95,13 +95,14 @@ function playerRows(pull){
  const rows=(pull?.players||[]).slice().sort((a,b)=>(b[labSelection.sort]??-1)-(a[labSelection.sort]??-1));
  const max=Math.max(1,...rows.map(p=>val(p[labSelection.sort])??0));
  return '<div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>RAIDER</th>'+
-  [['damage','DAMAGE'],['dps','DPS'],['healing','HEALING'],['hps','HPS'],['taken','TAKEN'],['casts','CASTS'],['deaths','DEATHS']]
+  [['damage','DAMAGE'],['dps','DPS'],['healing','HEALING'],['hps','HPS'],['taken','TAKEN'],['casts','CASTS'],['deaths','DEATHS'],['rankPercent','WCL PARSE']]
   .map(([key,t])=>'<th><button class="lab-sort'+(labSelection.sort===key?' active':'')+'" data-lab-sort="'+key+'">'+t+(labSelection.sort===key?' ▾':'')+'</button></th>').join('')+
  '</tr></thead><tbody>'+rows.map(p=>'<tr>'+
   '<td><div class="lab-player"><strong>'+safe(p.name)+'</strong>'+roleBadge(p.role)+'</div></td>'+
   '<td class="lab-bar-cell"><div><strong>'+num(p.damage)+'</strong>'+bar(p[labSelection.sort],max)+'</div></td>'+
   '<td>'+fix(p.dps)+'</td><td>'+num(p.healing)+'</td><td>'+fix(p.hps)+'</td>'+
-  '<td>'+num(p.taken)+'</td><td>'+num(p.casts)+'</td><td>'+num(p.deaths)+'</td></tr>').join('')+
+  '<td>'+num(p.taken)+'</td><td>'+num(p.casts)+'</td><td>'+num(p.deaths)+'</td>'+
+ '<td class="lab-parse '+(p.rankPercent>=95?'lab-orange':p.rankPercent>=75?'lab-purple':'')+'">'+(p.rankPercent===null?'—':fix(p.rankPercent)+'%')+'</td></tr>').join('')+
   '</tbody></table></div>';
 }
 function abilityTable(abilities){
@@ -120,28 +121,33 @@ function aggregateRoster(pulls){
   for(const p of pull.players){
    const key=p.id||p.name.toLowerCase();
    const rec=map.get(key)||{name:p.name,role:p.role,pulls:0,kills:0,damage:0,healing:0,taken:0,casts:0,deaths:0,
-    rankedDps:[],rankedHps:[]};
+    rankedDps:[],rankedHps:[],parses:[]};
    rec.pulls++;if(pull.kill)rec.kills++;
    rec.damage+=val(p.damage)??0;rec.healing+=val(p.healing)??0;
    rec.taken+=val(p.taken)??0;rec.casts+=val(p.casts)??0;
    rec.deaths+=val(p.deaths)??0;
-   if(pull.kill){if(val(p.dps)!==null)rec.rankedDps.push(p.dps);if(val(p.hps)!==null)rec.rankedHps.push(p.hps);}
+   if(pull.kill){
+    if(val(p.dps)!==null)rec.rankedDps.push(p.dps);
+    if(val(p.hps)!==null)rec.rankedHps.push(p.hps);
+    if(val(p.rankPercent)!==null)rec.parses.push(p.rankPercent);
+   }
    if(rec.role==='unknown'&&p.role!=='unknown')rec.role=p.role;
    map.set(key,rec);
   }
  }
- return [...map.values()].map(r=>({...r,avgDps:avg(r.rankedDps),avgHps:avg(r.rankedHps)}));
+ return [...map.values()].map(r=>({...r,avgDps:avg(r.rankedDps),avgHps:avg(r.rankedHps),
+   bestParse:r.parses.length?Math.max(...r.parses):null}));
 }
 function rosterTable(pulls){
  const rows=aggregateRoster(pulls);
  const key=labSelection.rosterMetric;
  rows.sort((a,b)=>(b[key]??0)-(a[key]??0));
  return '<div class="lab-roster-head"><p>Aggregated across the selected boss scope. Includes wipe pulls for total damage and healing; average DPS/HPS uses kills only.</p><label>SORT BY <select data-lab-select="rosterMetric">'+
-  [['damage','Total damage'],['healing','Total healing'],['avgDps','Average kill DPS'],['avgHps','Average kill HPS'],['pulls','Pulls attended'],['taken','Damage taken'],['deaths','Deaths recorded']]
+  [['damage','Total damage'],['healing','Total healing'],['avgDps','Average kill DPS'],['avgHps','Average kill HPS'],['pulls','Pulls attended'],['taken','Damage taken'],['deaths','Deaths recorded'],['bestParse','Best WCL parse']]
   .map(([k,t])=>option(k,t,key)).join('')+'</select></label></div>'+
   '<div class="lab-roster-grid">'+rows.slice(0,30).map((r,i)=>
    '<div class="lab-roster-card"><span class="lab-roster-index">'+String(i+1).padStart(2,'0')+'</span><div class="lab-roster-person"><strong>'+safe(r.name)+'</strong>'+roleBadge(r.role)+'</div>'+
-   '<div class="lab-roster-number"><strong>'+compact(r[key])+'</strong><small>'+safe(({damage:'damage',healing:'healing',avgDps:'avg kill DPS',avgHps:'avg kill HPS',pulls:'pulls',taken:'damage taken',deaths:'recorded deaths'})[key])+'</small></div></div>'
+   '<div class="lab-roster-number"><strong>'+compact(r[key])+'</strong><small>'+safe(({damage:'damage',healing:'healing',avgDps:'avg kill DPS',avgHps:'avg kill HPS',pulls:'pulls',taken:'damage taken',deaths:'recorded deaths',bestParse:'best WCL parse'})[key])+'</small></div></div>'
   ).join('')+'</div>';
 }
 function progression(bosses){
@@ -206,21 +212,23 @@ export function renderCharacterLab(data,profile){
  const history=r.fights.slice().reverse().slice(-24);
  const max=Math.max(1,...history.map(x=>x.dps??0));
  const chart='<div class="lab-personal-trend">'+history.map((x,i)=>
-  '<a href="'+safe(x.url)+'" target="_blank" rel="noopener noreferrer" title="'+safe(x.boss)+' · '+num(x.dps)+' DPS · '+num(x.hps)+' HPS" style="height:'+Math.max(7,Math.round(100*(x.dps||0)/max))+'%"><span>'+String(i+1)+'</span></a>').join('')+'</div>';
+  '<a href="'+safe(/^https:\/\/forever\.warcraftlogs\.com\/reports\/[A-Za-z0-9]{8,32}#fight=\d+$/.test(x.url)?x.url:'#logs')+'" target="_blank" rel="noopener noreferrer" title="'+safe(x.boss)+' · '+num(x.dps)+' DPS · '+num(x.hps)+' HPS" style="height:'+Math.max(7,Math.round(100*(x.dps||0)/max))+'%"><span>'+String(i+1)+'</span></a>').join('')+'</div>';
  return '<section class="lab-profile"><div class="lab-profile-heading"><div class="lab-kicker">VERIFIED WARCRAFT LOGS · PERSONAL COMBAT RECORD</div><h2>Raider Analytics</h2><p>Combat statistics for '+safe(profile.name)+' across verified public pulls.</p></div>'+
  '<div class="lab-stats">'+field('BEST KILL DPS',num(r.bestDps),'Highest measured kill')+
   field('MEDIAN KILL DPS',num(r.medianDps),'Comparable logged kills')+
   field('BEST KILL HPS',num(r.bestHps),'Highest measured kill')+
   field('RECORDED PULLS',num(r.pulls),num(r.kills)+' kills · '+num(r.wipes)+' wipes')+
   field('SURVIVAL RATE',r.survivalRate===null?'—':fix(r.survivalRate)+'%','Only pulls with death records')+
-  field('PARSE RANK', 'N/A','Official WCL ranking not yet synced')+'</div>'+
+  field('BEST WCL PARSE',r.bestParse===null?'—':fix(r.bestParse)+'%','Verified official percentile')+
+  field('MEDIAN PARSE',r.medianParse===null?'—':fix(r.medianParse)+'%','Across ranked boss kills')+
+  field('LATEST WCL RANK',r.currentRank===null?'—':'#'+num(r.currentRank),r.currentRankOutOf?'Of '+num(r.currentRankOutOf)+' on WCL':'As last synchronized')+'</div>'+
   '<div class="lab-panel">'+title('Personal DPS Trajectory','Measured DPS on boss kills, oldest to newest')+
   (history.length?chart:'<p class="lab-muted">No boss-kill samples for this character yet.</p>')+'</div>'+
   '<div class="lab-panel">'+title('Encounter Ledger','Linked player contribution and full fight details')+
-  '<div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>ENCOUNTER</th><th>DPS</th><th>HPS</th><th>DAMAGE</th><th>HEALING</th><th>TAKEN</th><th>DEATHS</th><th>LOG</th></tr></thead><tbody>'+
-  r.fights.slice(0,30).map(x=>'<tr><td>'+safe(x.boss)+'</td><td>'+num(x.dps)+'</td><td>'+num(x.hps)+'</td><td>'+compact(x.damage)+'</td><td>'+compact(x.healing)+'</td><td>'+compact(x.taken)+'</td><td>'+num(x.deaths)+'</td><td>'+link(x.url,'Open')+'</td></tr>').join('')+
+  '<div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>ENCOUNTER</th><th>DPS</th><th>HPS</th><th>PARSE</th><th>DAMAGE</th><th>HEALING</th><th>TAKEN</th><th>DEATHS</th><th>LOG</th></tr></thead><tbody>'+
+  r.fights.slice(0,30).map(x=>'<tr><td>'+safe(x.boss)+'</td><td>'+num(x.dps)+'</td><td>'+num(x.hps)+'</td><td>'+(x.rankPercent===null?'—':fix(x.rankPercent)+'%')+'</td><td>'+compact(x.damage)+'</td><td>'+compact(x.healing)+'</td><td>'+compact(x.taken)+'</td><td>'+num(x.deaths)+'</td><td>'+link(x.url,'Open')+'</td></tr>').join('')+
   '</tbody></table></div></div>'+
-  '<p class="lab-muted">Ranking percentiles are deliberately not derived from guild-only DPS. They require official Warcraft Logs ranking data. Damage timelines and raidwide comparisons are available in Combat Insights → War Room.</p></section>';
+  '<p class="lab-muted">Percentiles and ranks are displayed only when Warcraft Logs publishes official ranking values for that encounter; unranked kills show —. Rankings can change as new public parses are processed. Damage timelines and raidwide comparisons are available in Combat Insights → War Room.</p></section>';
 }
 export function renderSessionCombatLab(data,session){
  const lab=data?.lab;if(!lab?.pulls?.length)return '';
