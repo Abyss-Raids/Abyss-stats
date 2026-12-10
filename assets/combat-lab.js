@@ -23,13 +23,15 @@ const pill=(text,state)=>'<span class="lab-state '+(state?'lab-success':'lab-wip
 const link=(href,label='Open full report')=>/^https:\/\/forever\.warcraftlogs\.com\/reports\/[A-Za-z0-9]{8,32}#fight=\d+$/.test(href)?'<a class="lab-outlink" target="_blank" rel="noopener noreferrer" href="'+href+'">'+safe(label)+' ↗</a>':'';
 export const labSelection={boss:'all',pull:'',metric:'damage',sort:'damage',rosterMetric:'damage'};
 export function handleCombatLabEvent(target){
+ if(target?.dataset?.labBoss){labSelection.boss=target.dataset.labBoss;labSelection.pull='';return true;}
+ if(target?.dataset?.labSort){labSelection.sort=target.dataset.labSort;return true;}
+ if(target?.dataset?.labPick){labSelection.pull=target.dataset.labPick;return true;}
  if(target?.dataset?.labSelect){
   const key=target.dataset.labSelect;
   if(!['boss','pull','metric','sort','rosterMetric'].includes(key))return false;
   labSelection[key]=target.value; if(key==='boss')labSelection.pull='';
   return true;
  }
- if(target?.dataset?.labPick){labSelection.pull=target.dataset.labPick;return true;}
  return false;
 }
 const option=(value,text,selected)=>'<option value="'+safe(value)+'"'+(value===selected?' selected':'')+'>'+safe(text)+'</option>';
@@ -94,7 +96,7 @@ function playerRows(pull){
  const max=Math.max(1,...rows.map(p=>val(p[labSelection.sort])??0));
  return '<div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>RAIDER</th>'+
   [['damage','DAMAGE'],['dps','DPS'],['healing','HEALING'],['hps','HPS'],['taken','TAKEN'],['casts','CASTS'],['deaths','DEATHS']]
-  .map(([key,t])=>'<th><button data-lab-select="sort" data-lab-pick="" class="lab-sort'+(labSelection.sort===key?' active':'')+'" data-lab-sort="'+key+'">'+t+(labSelection.sort===key?' ▾':'')+'</button></th>').join('')+
+  .map(([key,t])=>'<th><button class="lab-sort'+(labSelection.sort===key?' active':'')+'" data-lab-sort="'+key+'">'+t+(labSelection.sort===key?' ▾':'')+'</button></th>').join('')+
  '</tr></thead><tbody>'+rows.map(p=>'<tr>'+
   '<td><div class="lab-player"><strong>'+safe(p.name)+'</strong>'+roleBadge(p.role)+'</div></td>'+
   '<td class="lab-bar-cell"><div><strong>'+num(p.damage)+'</strong>'+bar(p[labSelection.sort],max)+'</div></td>'+
