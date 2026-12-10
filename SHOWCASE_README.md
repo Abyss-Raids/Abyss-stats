@@ -2,7 +2,15 @@
 
 **THIS ARCHIVE IS A DESIGN SHOWCASE WITH SYNTHETIC COMBAT DATA.** All “Demo …” raiders and bosses, their pull statistics, spell damage, death events and graphs are invented for UI testing. This is not data from the actual Abyss raid. It never gets published through the production GitHub Pages deploy workflow.
 
-## Open it on Windows
+## Open it instantly — no installation required
+
+1. Download the **Abyss-War-Room-Showcase** ZIP from the PR's successful GitHub Actions run.
+2. Extract the ZIP to a folder.
+3. Double-click **WAR_ROOM_STANDALONE_DEMO.html**.
+
+The War Room dashboard opens directly in Chrome/Edge/Firefox. The standalone version is self-contained, interactive, and uses only synthetic, explicitly marked example values. No credentials, Python, network connection, or local HTTP server are needed.
+
+## Open the entire website preview on Windows
 
 1. Download the **Abyss-War-Room-Showcase** artifact from the GitHub Actions run attached to the test pull request.
 2. Extract the entire ZIP into a new folder, keeping the dist folder and START_DEMO.bat together.
