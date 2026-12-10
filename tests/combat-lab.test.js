@@ -130,3 +130,15 @@ test('character lab displays official parse rank only from known numeric WCL dat
  assert.equal(s.currentRank,130);
  assert.match(renderCharacterLab({lab},{id:'c',name:'Demo Caster'}),/87.3%/);
 });
+
+test('two uploaders recording the same guild pull do not double count raid damage',()=>{
+ const same={...report,code:'OtherReportAb12',
+  fights:report.fights.map(f=>({...f,players:f.players.map(p=>({...p}))}))};
+ const lab=buildCombatLab([report,same],chars);
+ assert.equal(lab.overview.pulls,3);
+ assert.equal(lab.overview.duplicatesSkipped,3);
+ assert.equal(lab.overview.kills,2);
+ assert.equal(lab.overview.totalDamage,buildCombatLab([report],chars).overview.totalDamage);
+ const differentTime={...same,startTime:report.startTime+900000};
+ assert.equal(buildCombatLab([report,differentTime],chars).overview.pulls,6);
+});
