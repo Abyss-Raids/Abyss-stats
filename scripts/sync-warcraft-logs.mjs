@@ -261,7 +261,16 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
     if(remaining<=0)break;
     try{
      const report=await loadReport(code,graph,cache,config.guildId,remaining);
-     if(report){reports.push(report);remaining-=report.fights.length;}
+     if(!report)continue;
+     if(byNameCodes.includes(code)){
+      // Protect against a report reassigned to another guild after discovery.
+      const guild=report.guild||{},server=guild.server||{};
+      const valid=String(guild.name||'').toLowerCase()===config.guildName.toLowerCase()
+       &&String(server.slug||'').toLowerCase()===config.serverSlug.toLowerCase()
+       &&String(server.region?.slug||'').toLowerCase()===config.region.toLowerCase();
+      if(!valid){logger('WCL report '+code+' no longer matches verified Abyss guild/realm; skipped.');continue;}
+     }
+     reports.push(report);remaining-=report.fights.length;
     }catch(e){logger('WCL report '+code+' skipped: '+e.message);}
    }
    const characters=await readJson(path.join(distData,'characters','index.json'),[]);
