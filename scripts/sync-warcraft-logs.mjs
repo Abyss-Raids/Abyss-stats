@@ -233,67 +233,95 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
   const previous=await readJson(path.join(cache,'last-success.json'),null);
   try{
    const token=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl);
-   let graph=makeGraphClient(token,fetchImpl);
-   // Resolve the user-supplied Forever guild URL with the authenticated API.
-   // Never use a guessed numeric ID or a similarly named Classic/Retail guild.
+   const graph=makeGraphClient(token,fetchImpl);
    let resolvedGuildId=guildId;
    let guildLookupWarning='';
-   let byNameCodes=[];
-   if(ownerGuild){
-    try{resolvedGuildId=await resolveGuildIdentity(graph,{...ownerGuild,guildId});}
-    catch(e){
-     // Exact URL is owner-supplied. Some WCL games omit guilds from
-     // guildData.guild even when public reports can be listed by name.
-     // A *conflicting* ID/realm is a hard failure, never a fallback.
-     if(!String(e.message).includes('was not found'))throw e;
-     guildLookupWarning='The public guild ID was not indexed by the Warcraft Logs API; checked verified guild reports by name and realm instead.';
-     logger('WCL guild ID lookup returned no match; checking public reports for Abyss / US Normal.');
-    }
+   const reports=[],seenCodes=new Set();
+   let remaining=FIGHT_LIMIT;
+   const identityMatches=guild=>{
+    const server=guild?.server||{};
+    return !!ownerGuild
+     &&String(guild?.name||'').toLowerCase()===ownerGuild.guildName.toLowerCase()
+     &&String(server.slug||'').toLowerCase()===ownerGuild.serverSlug.toLowerCase()
+     &&String(server.region?.slug||'').toLowerCase()===ownerGuild.region.toLowerCase();
+   };
+   // When a guild owner supplies a *specific report*, the supported GraphQL
+   // query reportData.report(code) is authoritative for finding that report.
+   // Do not make a potentially broken guildData lookup a prerequisite.
+   for(const code of config.reportCodes){
+    if(remaining<=0)break;
+    try{
+     const report=await loadReport(code,graph,cache,resolvedGuildId,remaining);
+     if(!report){
+      logger('WCL report '+code+': not returned as a public report by the v2 API.');
+      continue;
+     }
+     if(resolvedGuildId===null&&identityMatches(report.guild)){
+      const fromReport=num(report.guild.id);
+      if(Number.isSafeInteger(fromReport)&&fromReport>0){
+       resolvedGuildId=fromReport;
+       logger('WCL report '+code+': verified Abyss US Normal guild ID '+resolvedGuildId+' from report metadata.');
+      }
+     }
+     logger('WCL report '+code+': public report found; '+report.fights.length+' encounter records downloaded.');
+     reports.push(report);seenCodes.add(code);remaining-=report.fights.length;
+    }catch(e){logger('WCL report '+code+' direct API check failed: '+e.message);}
    }
    config.guildId=resolvedGuildId;
-   if(resolvedGuildId===null&&ownerGuild){
-    try{byNameCodes=await discoverCodesByName(graph,{...ownerGuild,days:cfg.historyDays??90});}
-    catch(e){guildLookupWarning='Warcraft Logs did not provide a usable guild listing. Add a verified public report code to activate combat summaries.';logger('WCL named report lookup unavailable: '+e.message);}
+   let byNameCodes=[];
+   // Only attempt legacy guild discovery when no direct owner-supplied report
+   // was accessible, or when the report identifies a verified guild ID.
+   // This prevents the known-broken Forever name lookup from stopping a
+   // properly supplied public report.
+   if(ownerGuild&&resolvedGuildId===null&&!reports.length){
+    try{resolvedGuildId=await resolveGuildIdentity(graph,{...ownerGuild,guildId});}
+    catch(e){
+     if(!String(e.message).includes('was not found'))throw e;
+     guildLookupWarning='The Warcraft Logs guild-name index did not return Abyss on US Normal.';
+     logger('WCL guild ID lookup absent; trying the verified report index.');
+    }
+    if(resolvedGuildId===null){
+     try{byNameCodes=await discoverCodesByName(graph,{...ownerGuild,days:cfg.historyDays??90});}
+     catch(e){logger('WCL guild-name report index unavailable: '+e.message);}
+    }
    }
-   // First-party Forever is a separate game site. If the documented
-   // shared endpoint cannot find Abyss, try the site-specific *pair*.
-   // Never send a token issued by www to the Forever GraphQL host.
-   if(ownerGuild&&resolvedGuildId===null&&!byNameCodes.length){
+   // Do not send the shared WCL Bearer token to the Forever host. Only if the
+   // shared API cannot see a single owner report or guild do we try its
+   // independent first-party OAuth+GraphQL pair.
+   if(ownerGuild&&resolvedGuildId===null&&!byNameCodes.length&&!reports.length){
     try{
      const gameToken=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl,foreverTokenUrl);
      const gameGraph=makeGraphClient(gameToken,fetchImpl,foreverEndpoint);
-     let gameId=null,gameCodes=[];
-     try{gameId=await resolveGuildIdentity(gameGraph,{...ownerGuild,guildId});}
-     catch(e){if(!String(e.message).includes('was not found'))throw e;}
-     if(gameId===null)gameCodes=await discoverCodesByName(gameGraph,{...ownerGuild,days:cfg.historyDays??90});
-     if(gameId!==null||gameCodes.length){
-      resolvedGuildId=gameId;config.guildId=gameId;
-      byNameCodes=gameCodes;graph=gameGraph;
-      guildLookupWarning='';
-      logger('WCL Forever game-specific API located a matching guild/report.');
+     let localReport=null;
+     for(const code of config.reportCodes){
+      try{localReport=await loadReport(code,gameGraph,cache,null,remaining);}
+      catch(e){logger('WCL Forever host report '+code+': '+e.message);}
+      if(localReport){
+       reports.push(localReport);seenCodes.add(code);remaining-=localReport.fights.length;break;
+      }
      }
-    }catch(e){logger('WCL Forever host fallback unavailable: '+e.message);}
+     if(!localReport){
+      const localGuildId=await resolveGuildIdentity(gameGraph,{...ownerGuild,guildId});
+      if(localGuildId!==null)resolvedGuildId=localGuildId;
+     }
+    }catch(e){logger('WCL Forever host unavailable: '+e.message);}
    }
-   const discovered=resolvedGuildId!==null?await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90):byNameCodes;
-   const codes=[...new Set([...config.reportCodes,...discovered])].slice(0,REPORT_LIMIT);
-   // The report code from the owner-verified name/realm listing is also
-   // an explicit candidate, but each report is re-validated before inclusion.
+   config.guildId=resolvedGuildId;
+   let discovered=[];
+   if(resolvedGuildId!==null){
+    try{discovered=await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90);}
+    catch(e){logger('WCL guild report discovery unavailable: '+e.message);}
+   }else discovered=byNameCodes;
    config.reportCodes=[...new Set([...config.reportCodes,...byNameCodes])];
-   const reports=[];let remaining=FIGHT_LIMIT;
-   for(const code of codes){
-    if(remaining<=0)break;
+   for(const code of discovered){
+    if(remaining<=0||seenCodes.has(code))continue;
     try{
-     const report=await loadReport(code,graph,cache,config.guildId,remaining);
+     const report=await loadReport(code,graph,cache,resolvedGuildId,remaining);
      if(!report)continue;
-     if(byNameCodes.includes(code)){
-      // Protect against a report reassigned to another guild after discovery.
-      const guild=report.guild||{},server=guild.server||{};
-      const valid=String(guild.name||'').toLowerCase()===config.guildName.toLowerCase()
-       &&String(server.slug||'').toLowerCase()===config.serverSlug.toLowerCase()
-       &&String(server.region?.slug||'').toLowerCase()===config.region.toLowerCase();
-      if(!valid){logger('WCL report '+code+' no longer matches verified Abyss guild/realm; skipped.');continue;}
+     if(byNameCodes.includes(code)&&!identityMatches(report.guild)){
+      logger('WCL report '+code+': guild/realm mismatch; skipped.');continue;
      }
-     reports.push(report);remaining-=report.fights.length;
+     reports.push(report);seenCodes.add(code);remaining-=report.fights.length;
     }catch(e){logger('WCL report '+code+' skipped: '+e.message);}
    }
    const characters=await readJson(path.join(distData,'characters','index.json'),[]);

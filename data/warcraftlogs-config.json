@@ -4,9 +4,11 @@
   "region": "US",
   "serverSlug": "normal",
   "guildId": null,
-  "reportCodes": [],
+  "reportCodes": [
+    "72a9PKdFLrQVpWzx"
+  ],
   "historyDays": 90,
   "sessionLinks": {},
-  "notes": "The guild URL was supplied by the guild owner. At sync, the Forever GraphQL API must resolve Abyss on US Normal and verify its guild ID; never guess an ID. OAuth client ID/secret remain GitHub Actions Secrets, never this public file.",
+  "notes": "Warcraft Logs API v2: owner-supplied report codes are read directly by reportData.report(code) before guild discovery. The first seed is a user-provided Abyss report; player/realm checks prevent unrelated public data entering the Armory. OAuth secrets must remain GitHub Actions secrets.",
   "guildUrl": "https://forever.warcraftlogs.com/guild/us/normal/abyss"
 }
