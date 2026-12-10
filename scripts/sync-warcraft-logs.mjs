@@ -226,6 +226,29 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
  }
  await saveJson(path.join(distData,'warcraftlogs.json'),summary);
  logger('WARCRAFT LOGS: '+summary.status+'; reports '+(summary.overview?.reports||0)+'; linked characters '+(summary.overview?.linkedCharacters||0));
+ // Make the actual synchronization result visible on the Actions run summary.
+ // GitHub can show a green Pages deployment even when this optional sync failed.
+ if(env.GITHUB_STEP_SUMMARY){
+  const labels={
+   ready:'Connected and importing verified public reports',
+   no_verified_reports:'API reached; no verified reports matched',
+   needs_credentials:'Not connected: GitHub Actions credentials missing',
+   needs_guild:'Not connected: guild identity missing',
+   temporarily_unavailable:'Not connected: Warcraft Logs API request failed',
+   stale:'Using cached reports; latest API refresh failed'
+  };
+  const note=String(labels[summary.status]||summary.status);
+  const text=['### Warcraft Logs synchronization',
+   '**'+note+'**',
+   '',
+   '- Reports: **'+(summary.overview?.reports||0)+'**',
+   '- Linked characters: **'+(summary.overview?.linkedCharacters||0)+'**',
+   '',
+   'This result is separate from the website deployment status.',
+   ''
+  ].join('\n');
+  try{await writeFile(env.GITHUB_STEP_SUMMARY,text,{flag:'a'});}catch(_){}
+ }
  return summary;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
