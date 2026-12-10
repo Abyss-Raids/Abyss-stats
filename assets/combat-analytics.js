@@ -19,6 +19,33 @@ const playerLabel=(actor)=>clean(actor?.name,90);
  * Preserve only actual reported points. Never fabricate a flat or interpolated
  * timeline from a total damage number.
  */
+/**
+ * Official WCL report rankings may be nested by encounter and role.
+ * Only a name matching exactly one report actor and an explicit rankPercent
+ * scalar from WCL can become a public parse. Never estimate from guild DPS.
+ */
+export function parseOfficialRankings(payload,actorNames=[]){
+ const allowed=new Set(actorNames.map(compact).filter(Boolean));
+ const found=new Map(),seen=new WeakSet();
+ function visit(node,depth){
+  if(depth>12||node===null||typeof node!=='object'||seen.has(node))return;
+  seen.add(node);
+  if(Array.isArray(node)){for(const child of node.slice(0,350))visit(child,depth+1);return;}
+  const name=clean(node.name??node.characterName??node.playerName,90);
+  const rank=n(node.rankPercent??node.percentile);
+  const key=compact(name);
+  if(key&&allowed.has(key)&&rank!==null&&rank>=0&&rank<=100){
+   const position=n(node.rank),outOf=n(node.outOf);
+   const candidate={name,rankPercent:round(rank),rankPosition:position!==null&&position>0?position:null,
+    rankOutOf:outOf!==null&&outOf>0?outOf:null};
+   const prev=found.get(key);
+   if(!prev||candidate.rankPercent>prev.rankPercent)found.set(key,candidate);
+  }
+  for(const value of Object.values(node))if(value&&typeof value==='object')visit(value,depth+1);
+ }
+ visit(payload,0);
+ return found;
+}
 export function compactWclGraph(raw,actorNames=[],maxPoints=180){
  const value=raw?.data??raw??{};
  const series=Array.isArray(value?.series)?value.series:Array.isArray(value?.data?.series)?value.data.series:[];
@@ -59,7 +86,8 @@ export function summarizePull(report,fight,knownCharacters=[]){
    role,spec:clean(p.spec,60),
    damage,healing,taken,casts,deaths:n(p.deaths),activeTime:n(p.activeTime),
    dps:damage!==null&&durationSeconds>0?round(damage/durationSeconds):null,
-   hps:healing!==null&&durationSeconds>0?round(healing/durationSeconds):null};
+   hps:healing!==null&&durationSeconds>0?round(healing/durationSeconds):null,
+   rankPercent:n(p.rankPercent),rankPosition:n(p.rankPosition),rankOutOf:n(p.rankOutOf)};
  });
  const damage=sum(players.map(p=>p.damage)),healing=sum(players.map(p=>p.healing));
  const knownTaken=players.some(p=>p.taken!==null),knownCasts=players.some(p=>p.casts!==null);
@@ -149,15 +177,21 @@ export function characterCombatStats(lab,characterId){
   pull:p,player:p.players.find(c=>c.id===characterId)
  })).filter(row=>row.player);
  const kills=pulls.filter(x=>x.pull.kill),rates=kills.map(x=>x.player.dps).filter(finite);
+ const parses=kills.map(x=>x.player.rankPercent).filter(x=>finite(x)&&x>=0&&x<=100);
+ const latestRank=kills.find(x=>finite(x.player.rankPosition)&&x.player.rankPosition>0);
  const healing=kills.map(x=>x.player.hps).filter(finite);
  const deaths=pulls.map(x=>x.player.deaths).filter(finite);
  const fights=kills.map(x=>({key:x.pull.key,boss:x.pull.boss,date:x.pull.date,
-  dps:x.player.dps,hps:x.player.hps,taken:x.player.taken,
+  dps:x.player.dps,hps:x.player.hps,rankPercent:x.player.rankPercent,
+  rankPosition:x.player.rankPosition,taken:x.player.taken,
   damage:x.player.damage,healing:x.player.healing,deaths:x.player.deaths,
   url:x.pull.url}));
  return {pulls:pulls.length,kills:kills.length,wipes:pulls.length-kills.length,
   bestDps:rates.length?Math.max(...rates):null,medianDps:median(rates),
   bestHps:healing.length?Math.max(...healing):null,medianHps:median(healing),
+  bestParse:parses.length?Math.max(...parses):null,medianParse:median(parses),
+  currentRank:latestRank?.player.rankPosition??null,
+  currentRankOutOf:latestRank?.player.rankOutOf??null,
   recordedDeaths:deaths.length?sum(deaths):null,
   survivalRate:deaths.length?round(100*(deaths.length-deaths.filter(x=>x>0).length)/deaths.length):null,
   damageTaken:sum(pulls.map(x=>x.player.taken)),
