@@ -302,5 +302,5 @@ test('Combat Insights displays useful official guild link when public reports ar
  const js=readFileSync(new URL('../assets/warcraftlogs-view.js',import.meta.url),'utf8');
  assert.match(js,/No public combat reports linked yet/);
  assert.match(js,/Open Abyss on Warcraft Logs/);
- assert.match(js,/linked to Abyss on US Normal/);
+ assert.match(js,/associated with Abyss on US Normal/);
 });
