@@ -23,7 +23,7 @@ const report={
   {id:2,name:'Boss Alpha',encounterID:111,difficulty:3,size:10,kill:true,startTime:62000,endTime:162000,players:[
    {...players[0],deaths:0},{...players[1],deaths:0},{...players[2],deaths:0,totalDamage:240000}]},
   {id:3,name:'Boss Beta',encounterID:222,difficulty:3,size:20,kill:true,startTime:170000,endTime:290000,players:[
-   {...players[0],totalDamage:140000},{...players[1],totalHealing:190000},{...players[2],totalDamage:320000}]}
+   {...players[0],totalDamage:140000},{...players[1],totalHealing:190000},{...players[2],totalDamage:320000,deaths:0}]}
  ]};
 test('guild damage and DPS are computed for every pull including wipes; duration is per fight',()=>{
  const lab=buildCombatLab([report],chars,[report.code]);
@@ -63,6 +63,7 @@ test('WCL graph parser preserves real points and rejects unknown NPCs',()=>{
 });
 test('War Room renders selectable graph, pull comparisons, boss progress, roster and ability details',()=>{
  const lab=buildCombatLab([report],chars);
+ labSelection.pull='AbCd1234EfGh5678-1';
  const html=renderCombatLab({lab,status:'ready',reports:[{code:report.code}]});
  for(const phrase of ['Combat Analytics Lab','Raid Throughput','TOTAL RAID DAMAGE',
    'GUILD DPS','Fight Timeline','Player Performance','Top Damage Abilities',
@@ -70,7 +71,7 @@ test('War Room renders selectable graph, pull comparisons, boss progress, roster
    'data-lab-select="boss"','data-lab-pick=', 'Demo Caster','Arcane Blast']){
   assert.ok(html.includes(phrase),phrase+' missing');
  }
- assert.ok(!html.includes('SYNTHETIC DEMO DATA'),'Fixture not explicitly marked as showcase');
+ assert.ok(!html.includes('SHOWCASE MODE'),'Ordinary source fixtures are not demo builds');
  const noChart=renderCombatLab({lab:{...lab,pulls:lab.pulls.map(p=>({...p,graphs:{}}))},status:'ready'});
  assert.match(noChart,/Timeline samples unavailable/);
 });
