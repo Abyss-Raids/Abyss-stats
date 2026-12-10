@@ -146,3 +146,5 @@
 .lab-parse{font-weight:900;color:#e9c58d}.lab-parse.lab-purple{color:#ba8be9}.lab-parse.lab-orange{color:#f39c73}
 .lab-profile .lab-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:900px){.lab-profile .lab-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.lab-dedupe-note{padding:10px 24px;color:#b5a381;font-size:10px;margin:0;letter-spacing:.35px;border-bottom:1px solid #443a2b}
