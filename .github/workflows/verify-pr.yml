@@ -25,3 +25,17 @@ jobs:
         run: npm run build
         env:
           ABYSS_RESOLVE_ITEMS: '1'
+
+      - name: Generate synthetic War Room showcase for review (never deployed)
+        run: |
+          node scripts/build-combat-demo.mjs
+          node --input-type=module -e "import fs from 'node:fs';const j=JSON.parse(fs.readFileSync('dist/data/warcraftlogs.json'));if(!j.demo||j.lab.overview.pulls<10)process.exit(1);console.log('SHOWCASE: '+j.lab.overview.pulls+' synthetic pulls ready')"
+      - name: Upload Windows-compatible War Room test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Abyss-War-Room-Showcase
+          path: |
+            dist/
+            START_DEMO.bat
+            SHOWCASE_README.md
+          retention-days: 30
