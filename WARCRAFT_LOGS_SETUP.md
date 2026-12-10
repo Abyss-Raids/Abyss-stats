@@ -2,25 +2,36 @@
 
 This module is for **World of Warcraft: Forever, US Normal ruleset**. It adds public combat history to the existing PlusOne raid archive. No PlusOne Master/Raider changes are needed for the first release.
 
-## Connection checklist (one-time)
+## Abyss guild identity is already configured
 
-1. Find the **correct Abyss guild profile** on [Warcraft Logs Forever](https://forever.warcraftlogs.com/). Copy its full URL, preferably `https://forever.warcraftlogs.com/guild/id/123456`. Do **not** assume every guild named Abyss on US Normal is the same guild.
-2. Set the public WCL guild ID via **GitHub repository Settings → Secrets and variables → Actions → Variables → New repository variable**: `WCL_GUILD_ID` = the numeric value from the guild URL. Alternatively, edit `data/warcraftlogs-config.json` and set `guildId`. The repository file is public, so only put the public guild ID in it.
-3. Create a **free Warcraft Logs API client** under [Warcraft Logs API Clients](https://www.warcraftlogs.com/api/clients/). Use client-credentials public access. No redirect URI is needed for this non-interactive use.
-4. Under **GitHub repository Settings → Secrets and variables → Actions → Secrets**, create `WCL_CLIENT_ID` and `WCL_CLIENT_SECRET`. Never commit or paste the secret into the repository or chat.
-5. Open **Actions → Publish Abyss Guild Armory → Run workflow**. The deployment builds the PlusOne archive and then securely synchronizes public Warcraft Logs reports. A scheduled refresh also runs twice daily (09:00/21:00 UTC).
+The guild owner supplied the official profile:
 
-If you have a public report before the guild profile is ready, add its 8–32 character report code (not the entire URL) to `reportCodes` in `data/warcraftlogs-config.json`, or to the repository variable `WCL_REPORT_CODES` as a comma-separated list. Such reports must still share at least **two** uniquely matching PlusOne characters on US Normal. Explicit guild ID verification is preferable.
+https://forever.warcraftlogs.com/guild/us/normal/abyss
+
+It is saved in `data/warcraftlogs-config.json` as `guildUrl`. On synchronization, the **Forever-specific** Warcraft Logs GraphQL endpoint resolves this URL's exact identity (guild name Abyss, region US, server slug normal), obtains the numeric guild ID and checks all discovered reports against that ID. **There is no need to find or manually enter a guild ID.**
+
+The API credentials provided in a chat message should be treated as exposed. **Rotate the client secret** in the Warcraft Logs client manager. Never paste the replacement into chat, issue comments, a file or a commit.
+
+## Remaining connection checklist (one-time)
+
+1. Open the Warcraft Logs [API Clients](https://www.warcraftlogs.com/api/clients/) page, rotate/regenerate the client secret, and retain your client ID.
+2. Open GitHub **Abyss-Raids/Abyss-stats → Settings → Secrets and variables → Actions → Repository secrets**.
+3. Create two secrets named `WCL_CLIENT_ID` and `WCL_CLIENT_SECRET` containing the client ID and the **newly rotated** secret. These are not stored in the public repository or in the website.
+4. Open **Actions → Publish Abyss Guild Armory → Run workflow**. It will resolve the official Abyss guild identity and start importing public reports. Scheduled refreshes run twice daily (09:00/21:00 UTC).
+5. Check the **Synchronize verified public Warcraft Logs reports** step in the Actions run. If it reports `no_verified_reports`, verify that public raid reports have been uploaded to the same Forever guild.
+
+If you also have public reports not yet attached to the guild, you can add their report codes to the `reportCodes` array in `data/warcraftlogs-config.json`; the site still requires the correct guild ownership whenever a verified guild ID is configured.
 
 ## Configuration reference
 
 `data/warcraftlogs-config.json`:
-- `guildId`: verified numeric ID, or null until verified.
+- `guildUrl`: the owner-supplied public Forever Abyss / US Normal profile; the sync resolves and verifies its numeric ID automatically.
+- `guildId`: optional manual pin for additional verification; leave null by default.
 - `reportCodes`: manually supplied public report codes. **No raw URLs in this field.**
 - `historyDays`: discovery lookback window, default 90 and limited to 180.
 - `sessionLinks`: optional map of report code to exact PlusOne **published** session ID or its original session ID, to resolve ambiguous dates.
 
-The site intentionally does not discover a guild by name alone. US Normal is a **ruleset**, not an old-style realm; public listings include similarly named guilds. Incorrect links would misrepresent players.
+The site resolves the exact owner-supplied Forever guild URL before selecting any reports. US Normal is a **ruleset**, not an old-style realm; public listings include similarly named guilds. Incorrect links would misrepresent players.
 
 ## What is displayed
 
