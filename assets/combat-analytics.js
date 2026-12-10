@@ -84,6 +84,10 @@ export function summarizePull(report,fight,knownCharacters=[]){
    raidDps:durationSeconds>0?round(damage/durationSeconds):null,
    raidHps:durationSeconds>0?round(healing/durationSeconds):null},
   players,graphs,
+  abilities:(Array.isArray(fight.abilities)?fight.abilities:[]).slice(0,12).map(a=>({id:n(a.id),name:clean(a.name),total:n(a.total)})),
+  deathEvents:(Array.isArray(fight.deathEvents)?fight.deathEvents:[]).slice(0,60).map(e=>({
+   actorId:n(e.actorId),name:clean(e.name),timeMs:n(e.timeMs)
+  })),
   url:'https://forever.warcraftlogs.com/reports/'+report.code+'#fight='+String(fight.id)};
 }
 export function buildCombatLab(reports=[],characters=[],verifiedCodes=null){
