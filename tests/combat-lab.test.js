@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildCombatLab,compactWclGraph,summarizePull,characterCombatStats} from '../assets/combat-analytics.js';
+import {buildCombatLab,compactWclGraph,summarizePull,characterCombatStats,parseOfficialRankings} from '../assets/combat-analytics.js';
 import {renderCombatLab,renderCharacterLab,renderSessionCombatLab,handleCombatLabEvent,labSelection} from '../assets/combat-lab.js';
 
 const chars=[
@@ -79,8 +79,8 @@ test('profile analytics show measured metrics and mark official parse as unavail
  const lab=buildCombatLab([report],chars), html=renderCharacterLab({lab},{id:'c',name:'Demo Caster'});
  assert.match(html,/Raider Analytics/);
  assert.match(html,/BEST KILL DPS/);
- assert.match(html,/PARSE RANK/);
- assert.match(html,/Official WCL ranking not yet synced/);
+ assert.match(html,/BEST WCL PARSE/);
+ assert.match(html,/Rankings can change as new public parses/);
 });
 test('session summary uses the verified session report code only',()=>{
  const lab=buildCombatLab([report],chars);
@@ -103,4 +103,30 @@ test('War Room controls retain boss selection, metric and selected pull',()=>{
  assert.ok(handleCombatLabEvent({dataset:{labBoss:'111:3:10'}}));
  assert.equal(labSelection.boss,'111:3:10');
  assert.equal(labSelection.pull,'');
+});
+
+test('official WCL percentile parser accepts only explicit valid rankPercent for matching players',()=>{
+ const a=parseOfficialRankings({data:[
+  {roles:{dps:{characters:[
+   {name:'Demo Caster',rankPercent:94.2,rank:112,outOf:2100},
+   {name:'Unverified Other',rankPercent:99.9},
+   {name:'Demo Cleric',rankPercent:'-'}
+  ]}}}
+ ]},['Demo Caster','Demo Cleric']);
+ assert.equal(a.size,1);
+ assert.equal(a.get('democaster').rankPercent,94.2);
+ assert.equal(a.get('democaster').rankPosition,112);
+ assert.equal(a.get('democaster').rankOutOf,2100);
+});
+test('character lab displays official parse rank only from known numeric WCL data',()=>{
+ const ranked={...report,fights:report.fights.map(f=>({...f,players:f.players.map(p=>({
+  ...p,rankPercent:f.kill&&p.name==='Demo Caster'?87.3:null,
+  rankPosition:f.kill&&p.name==='Demo Caster'?130:null,
+  rankOutOf:f.kill&&p.name==='Demo Caster'?1700:null
+ }))}))};
+ const lab=buildCombatLab([ranked],chars);
+ const s=characterCombatStats(lab,'c');
+ assert.equal(s.bestParse,87.3);
+ assert.equal(s.currentRank,130);
+ assert.match(renderCharacterLab({lab},{id:'c',name:'Demo Caster'}),/87.3%/);
 });
