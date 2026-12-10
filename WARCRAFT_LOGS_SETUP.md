@@ -22,6 +22,14 @@ The API credentials provided in a chat message should be treated as exposed. **R
 
 If you also have public reports not yet attached to the guild, you can add their report codes to the `reportCodes` array in `data/warcraftlogs-config.json`; the site still requires the correct guild ownership whenever a verified guild ID is configured.
 
+## Current connection diagnostic — December 10, 2026
+
+The repository's live production workflow successfully obtained an OAuth token and called the documented Warcraft Logs GraphQL endpoint, but `guildData.guild(name: "Abyss", serverSlug: "normal", serverRegion: "US")` returned no guild. The resulting Combat Insights page displayed no data. **A green GitHub Pages deployment does not imply that Warcraft Logs reports were imported.**
+
+The integration now checks the public **report listing by guild name and US Normal ruleset** if the numeric guild lookup is absent; each report's guild identity is verified again before import. If the shared API cannot find the guild or any matching reports, the integration attempts the official Forever site's matching OAuth and GraphQL endpoints as a bounded fallback. If neither source yields a verified public report, the page will clearly say no public reports are linked and provide the owner-supplied guild profile link.
+
+This does **not** invent DPS, assume a guild ID, scrape private data, or force a false positive. A real **public Warcraft Logs report** associated with Abyss on US Normal is still required to show combat statistics. If your reports are uploaded under a personal account or a different guild, their verified public report codes can be added to `reportCodes` in the config and matched to at least two existing PlusOne raiders. When the API doesn't expose the report for Forever, no site-only code can fabricate its statistics.
+
 ## Configuration reference
 
 `data/warcraftlogs-config.json`:
