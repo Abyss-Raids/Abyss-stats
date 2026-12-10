@@ -142,3 +142,7 @@
 @media(prefers-reduced-motion:reduce){.lab-shell *{transition:none!important;animation:none!important}}
 
 .lab-demo-warning{padding:12px 20px;background:#49301e;border-bottom:2px solid #de9f58;color:#ffdfad;font-size:11px;line-height:1.5;letter-spacing:1px;font-weight:800;text-align:center}
+
+.lab-parse{font-weight:900;color:#e9c58d}.lab-parse.lab-purple{color:#ba8be9}.lab-parse.lab-orange{color:#f39c73}
+.lab-profile .lab-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.lab-profile .lab-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
