@@ -6,6 +6,8 @@ import {normalizeItemMetadata,normalizeIcon,itemMetadataURL} from './item-metada
 import {enchantDisplayName,normalizeRemoteEnchant} from './enchant-names.js';
 import {emptyWarcraftLogs} from './warcraftlogs-data.js';
 import {renderCombatInsights,renderCharacterPerformance,renderSessionCombat} from './warcraftlogs-view.js';
+import {renderSessionCombatLab,handleCombatLabEvent} from './combat-lab.js';
+import {characterCombatStats} from './combat-analytics.js';
 
 const el=id=>document.getElementById(id);
 const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -176,14 +178,27 @@ function charRolls(p){const pairs=Object.entries(p.rollModes||{}).sort((a,b)=>b[
 function charLoot(p){return p.awards.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Item won</th><th>Method</th><th>Session</th><th>Date</th><th>Roll / +1</th></tr></thead><tbody>${p.awards.map(a=>`<tr><td>${itemLine(a.item)}</td><td>${tag(a.mode)}</td><td>${navbtn(a.sessionName,'session',a.sessionId)}</td><td>${date(a.date)}</td><td>${a.plusOneAfter!==null?`+1 ${a.plusOneBefore} → ${a.plusOneAfter}`:'—'}</td></tr>`).join('')}</tbody></table></div>`:empty('No awarded items','Award history will appear as this character receives loot.');}
 function charReserves(p){return p.reserves.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Reserved item</th><th>Session</th><th>Result</th></tr></thead><tbody>${p.reserves.map(r=>`<tr><td>${itemLine(r.item)}</td><td>${navbtn(r.sessionName,'session',r.sessionId)}</td><td>${r.consumed?'<span class="tag win">CONSUMED</span>':'<span class="tag">NOT CONSUMED</span>'}</td></tr>`).join('')}</tbody></table></div>`:empty('No SoftRes choices recorded');}
 function charSessions(p){return `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Raid night</th><th>Date</th><th>Role</th><th>Awards</th><th>Rolls</th><th>Gear captured</th></tr></thead><tbody>${p.sessions.map(s=>`<tr><td>${navbtn(s.name,'session',s.id)}</td><td>${date(s.date)}</td><td>${safe(s.role)}</td><td>${s.awards}</td><td>${s.rolls}</td><td>${s.hasGear?'YES':'—'}</td></tr>`).join('')}</tbody></table></div>`;}
+function combatProfileHeadline(p){
+ if(state.localPreview||!state.wcl?.lab?.pulls?.length)return '';
+ const stats=characterCombatStats(state.wcl.lab,p.id);
+ if(!stats.pulls)return '';
+ const fmt=v=>v===null?'—':Math.round(v).toLocaleString('en-US');
+ return '<div class="lab-profile-mini"><span>WARCRAFT LOGS</span>'+
+  '<div><strong>'+fmt(stats.bestDps)+'</strong><small>BEST KILL DPS</small></div>'+
+  '<div><strong>'+fmt(stats.medianDps)+'</strong><small>MEDIAN DPS</small></div>'+
+  '<div><strong>'+fmt(stats.bestHps)+'</strong><small>BEST KILL HPS</small></div>'+
+  '<div><strong>'+stats.pulls+'</strong><small>BOSS PULLS</small></div></div>';
+}
 function character(p){if(!p)return empty('Character not found');const active=state.snapshot==='latest'||!state.snapshot?p.latestGear:p.gearHistory[Number(state.snapshot)]?.gear||p.latestGear;
  return `<button class="back-link" data-page="characters">← RETURN TO THE ARMORY</button><div class="profile-header">${avatar(p.name,'lg')}<div><div class="eyebrow">GUILD ARMORY · CHARACTER RECORD</div><h1>${safe(p.name)}</h1><p>${cls(p.class)} · ${safe(p.race)} · ${safe(p.characterSex)} (in-game character) · Latest role: ${safe(p.latestRole||'Unknown')}</p><div class="profile-hints"><span>LAST SEEN ${date(p.lastSeen).toUpperCase()}</span><span>${p.guid?'CHARACTER GUID MATCHED':'NAME-BASED RECORD'}</span><span>${n(p.gearHistory.length)} GEAR CAPTURES</span></div></div></div>
- <div class="profile-metrics">${metric('SESSIONS',n(p.sessionCount),'Recorded attendance')}${metric('LOOT AWARDS',n(p.awardCount),'Items earned')}${metric('NUMERIC ROLLS',n(p.rolls.filter(r=>r.value!==null).length),'Recorded die results')}${metric('ROLL AVERAGE',numFmt(p.averageRoll),'Actual raw rolls')}${metric('SOFT RESERVES',n(p.reserveCount),'Slots across raids')}</div>
+ ${combatProfileHeadline(p)}
+  <div class="profile-metrics">${metric('SESSIONS',n(p.sessionCount),'Recorded attendance')}${metric('LOOT AWARDS',n(p.awardCount),'Items earned')}${metric('NUMERIC ROLLS',n(p.rolls.filter(r=>r.value!==null).length),'Recorded die results')}${metric('ROLL AVERAGE',numFmt(p.averageRoll),'Actual raw rolls')}${metric('SOFT RESERVES',n(p.reserveCount),'Slots across raids')}</div>
  <div class="armory-grid">${gearPanel(active,p)}${historyPanel(p)}</div><div class="profile-bottom">${charTabs(p)}</div>`;}
 function session(s){if(!s)return empty('Session not found');const snapshotCount=s.members?.filter(m=>m.gear).length||0;
  return `<button class="back-link" data-page="sessions">← RETURN TO CHRONICLES</button><div class="session-hero"><div class="eyebrow">ORIGINAL SESSION RECORD</div><h1>${safe(s.name)}</h1><div class="session-facts"><span>✦ ${date(s.start)}</span><span>${n(s.players.length)} raiders</span><span>${n(s.awards.length)} awards</span><span>${n(s.rolls.length)} responses</span><span>${n(snapshotCount)} equipment captures</span></div></div>
  ${sect('The Raid Roster')}<div class="panel">${s.members?.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Raider</th><th>Class</th><th>Race</th><th>Role that night</th><th>Equipment capture</th></tr></thead><tbody>${s.members.map(m=>`<tr><td>${navbtn(m.name,'character',m.id)}</td><td>${cls(m.class)}</td><td>${safe(m.race)}</td><td>${safe(m.role)}</td><td>${m.gear?`<span class="tag win">${n(m.gear.equippedCount)} / 19</span>`:'<span class="muted">Not captured</span>'}</td></tr>`).join('')}</tbody></table></div>`:`<div class="panel-pad pill-list">${s.players.map(p=>navbtn(p.name,'character',p.id,'pill')).join('')}</div>`}</div>
  ${renderSessionCombat(state.wcl,s,state.localPreview)}
+  ${!state.localPreview?renderSessionCombatLab(state.wcl,s):''}
  ${sect('Loot Distributed')}<div class="panel">${s.awards?.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Item</th><th>Awarded to</th><th>Category</th><th>Boss</th><th>Date</th></tr></thead><tbody>${s.awards.map(a=>`<tr><td>${itemLine(a.item)}</td><td>${navbtn(a.winner,'character',a.characterId)}</td><td>${tag(a.mode)}</td><td>${safe(a.boss||'—')}</td><td>${date(a.date)}</td></tr>`).join('')}</tbody></table></div>`:empty('No recorded loot awards')}</div>
  ${sect('Rolls & Decisions')}<div class="panel">${rollTable(s.rolls,150)}</div>
  ${sect('Soft Reserve Snapshot')}<div class="panel">${s.reserves?.length?`<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Raider</th><th>Reserved item</th><th>Status</th></tr></thead><tbody>${s.reserves.map(r=>`<tr><td>${navbtn(r.raider,'character',r.characterId)}</td><td>${itemLine(r.item)}</td><td>${r.consumed?'<span class="tag win">CONSUMED</span>':'<span class="tag">AVAILABLE</span>'}</td></tr>`).join('')}</tbody></table></div>`:empty('No reserves recorded')}</div>`;}
@@ -399,6 +414,8 @@ async function loadPreview(files){
 }
 
 document.addEventListener('click',e=>{
+ const lab=e.target.closest('[data-lab-pick],[data-lab-boss],[data-lab-sort]');
+ if(lab){e.preventDefault();if(handleCombatLabEvent(lab))render();return;}
  const b=e.target.closest('[data-page]');if(b){e.preventDefault();route(b.dataset.page,b.dataset.id||'');return;}
  const s=e.target.closest('[data-sort]');if(s){const k=s.dataset.sort;if(state.sortKey===k)state.sortDir=-state.sortDir;else{state.sortKey=k;state.sortDir=k==='name'?1:-1;}state.pageNum=0;render();return;}
  const step=e.target.closest('[data-page-move]');if(step){state.pageNum+=Number(step.dataset.pageMove);render();return;}
@@ -407,7 +424,9 @@ document.addEventListener('click',e=>{
 
 });
 el('main').addEventListener('input',e=>{if(e.target.id!=='search')return;const cursor=e.target.selectionStart;state.q=e.target.value;state.pageNum=0;render();const field=el('search');if(field){field.focus();field.setSelectionRange(cursor,cursor);}});
-el('main').addEventListener('change',e=>{if(e.target.id==='filter-0'){state.filter=e.target.value;state.pageNum=0;if(state.page==='rolls' && state.filter!=='all'){const p=state.characters.find(p=>p.id===state.filter);const load=state.localPreview?Promise.resolve(state.records.localDetail.character.get(p.id)):getJSON(url(p.id,'characters'));load.then(profile=>{state.records.allRolls=profile.rolls;render();}).catch(err=>toast(err.message));}else if(state.page==='rolls'){state.records.allRolls=state.records.rollReport?.recentRolls||[];render();}else render();}
+el('main').addEventListener('change',e=>{
+ if(e.target.closest('[data-lab-select]')){if(handleCombatLabEvent(e.target))render();return;}
+ if(e.target.id==='filter-0'){state.filter=e.target.value;state.pageNum=0;if(state.page==='rolls' && state.filter!=='all'){const p=state.characters.find(p=>p.id===state.filter);const load=state.localPreview?Promise.resolve(state.records.localDetail.character.get(p.id)):getJSON(url(p.id,'characters'));load.then(profile=>{state.records.allRolls=profile.rolls;render();}).catch(err=>toast(err.message));}else if(state.page==='rolls'){state.records.allRolls=state.records.rollReport?.recentRolls||[];render();}else render();}
  if(e.target.id==='filter-1'){state.filter2=e.target.value;state.pageNum=0;render();}
  if(e.target.id==='snapshot-select'){state.snapshot=e.target.value;render();}});
 el('menu-toggle').addEventListener('click',()=>{el('sidebar').classList.add('open');el('mobile-backdrop').classList.add('open');});
