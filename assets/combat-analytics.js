@@ -105,7 +105,8 @@ export function summarizePull(report,fight,knownCharacters=[]){
  }
  return {key:clean(report.code,32)+'-'+String(n(fight.id)??0),
   code:clean(report.code,32),id:n(fight.id),boss:clean(fight.name),
-  encounterID:n(fight.encounterID),date:new Date(n(report.startTime)??0).toISOString(),
+  encounterID:n(fight.encounterID),
+  date:new Date((n(report.startTime)??0)+(n(fight.startTime)??0)).toISOString(),
   difficulty:n(fight.difficulty),size:n(fight.size),kill:fight.kill===true,
   durationMs,playerCount:players.length,
   totals:{damage,healing,taken:totalTaken,casts,deaths,
@@ -121,12 +122,34 @@ export function summarizePull(report,fight,knownCharacters=[]){
 export function buildCombatLab(reports=[],characters=[],verifiedCodes=null){
  const accepted=verifiedCodes===null?null:new Set(verifiedCodes);
  const pulls=[];
+ let duplicatesSkipped=0;
  for(const report of reports){
   if(accepted&&!accepted.has(report.code))continue;
   for(const fight of report.fights||[]){
    if((n(fight.encounterID)??0)<=0||!n(fight.id)||!fight.name)continue;
    if((n(fight.endTime)??0)<=(n(fight.startTime)??0))continue;
-   pulls.push(summarizePull(report,fight,characters));
+   const pull=summarizePull(report,fight,characters);
+   // Multiple guild loggers can upload the same fight under different report
+   // codes. One physical pull must count once in guild damage/K:DPS totals.
+   // Require matching boss/size/difficulty, close absolute start+duration,
+   // AND at least two identical participant names to avoid merging retries.
+   const duplicate=pulls.findIndex(existing=>{
+    if(existing.encounterID!==pull.encounterID||existing.size!==pull.size||
+       existing.difficulty!==pull.difficulty)return false;
+    if(Math.abs(Date.parse(existing.date)-Date.parse(pull.date))>8000||
+       Math.abs(existing.durationMs-pull.durationMs)>8000)return false;
+    const names=new Set(existing.players.map(p=>compact(p.name)));
+    return pull.players.filter(p=>names.has(compact(p.name))).length>=2;
+   });
+   if(duplicate>=0){
+    duplicatesSkipped++;
+    const existing=pulls[duplicate];
+    // Prefer broader actor coverage and richer WCL graphs, never sum
+    // duplicate contributions from two independent report uploads.
+    const quality=p=>p.playerCount*100+(Object.values(p.graphs||{}).flat().length*5)+
+     (p.deathEvents?.length||0)+(p.abilities?.length||0);
+    if(quality(pull)>quality(existing))pulls[duplicate]=pull;
+   }else pulls.push(pull);
   }
  }
  pulls.sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
@@ -162,7 +185,7 @@ export function buildCombatLab(reports=[],characters=[],verifiedCodes=null){
  return {
   schema:'AbyssCombatLab-1',updatedAt:new Date().toISOString(),
   pulls,bosses,
-  overview:{pulls:pulls.length,kills:kills.length,wipes:wipeCount,
+  overview:{pulls:pulls.length,duplicatesSkipped,kills:kills.length,wipes:wipeCount,
    successRate:pulls.length?round(100*kills.length/pulls.length):null,
    totalDamage:sum(pulls.map(p=>p.totals.damage)),totalHealing:sum(pulls.map(p=>p.totals.healing)),
    totalCombatSeconds:round(totalMs/1000),avgRaidDps:average(dps),
