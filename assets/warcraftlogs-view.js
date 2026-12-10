@@ -19,7 +19,8 @@ function status(data,localPreview=false){
  if(s==='ready'||s==='stale')return null;
  if(s==='needs_guild')return {title:'Warcraft Logs integration prepared',message:'Public combat reports will appear here when the guild Warcraft Logs identity is connected. Existing raid history and Armory records are unaffected.'};
  if(s==='needs_credentials')return {title:'Awaiting Warcraft Logs synchronization',message:'The guild combat dashboard is configured, but its first secure public-data synchronization has not completed.'};
- if(s==='temporarily_unavailable')return {title:'Combat data temporarily unavailable',message:'The raid archive remains available. Combat summaries will appear after the next successful synchronization.'};
+ if(s==='temporarily_unavailable')return {title:'Combat data temporarily unavailable',message:'The raid archive is working, but the Warcraft Logs API could not complete a sync. The guild link below still works.'};
+ if(s==='no_verified_reports')return {title:'No public combat reports linked yet',message:'GitHub can now reach the Warcraft Logs API, but no published reports could be confidently associated with Abyss on US Normal. Combat performance remains blank until public reports are available and linked.'};
  return {title:'No verified public reports yet',message:'Warcraft Logs summaries appear after a public report is matched to Abyss on US Normal.'};
 }
 const blank=(heading,message)=>'<div class="wcl-empty"><div class="wcl-orb" aria-hidden="true">✦</div><strong>'+safe(heading)+'</strong><p>'+safe(message)+'</p></div>';
@@ -27,7 +28,12 @@ export function renderCombatInsights(data,localPreview=false){
  const pending=status(data,localPreview),reports=localPreview?[]:(data?.reports||[]),members=localPreview?[]:(data?.characters||[]);
  const ready=!pending;
  const hero='<div class="wcl-hero"><div class="wcl-eyebrow">ABYSS / COMBAT INTELLIGENCE</div><h1>Combat Insights</h1><p>Our raids beyond the loot. Verified Warcraft Logs encounters, character performance, and progression across US Normal.</p><div class="wcl-hero-rule"><span>REALM · US NORMAL</span><span>PUBLIC LOGS ONLY</span><span>PLUSONE × WARCRAFT LOGS</span></div></div>';
- if(!ready)return hero+'<section class="wcl-section">'+blank(pending.title,pending.message)+'</section>';
+ if(!ready){
+  const guildUrl=data?.guild?.url;
+  const verified=typeof guildUrl==='string'&&guildUrl==='https://forever.warcraftlogs.com/guild/us/normal/abyss';
+  return hero+'<section class="wcl-section">'+blank(pending.title,pending.message)+
+   (verified?'<div class="wcl-recovery"><a class="wcl-link" href="'+guildUrl+'" target="_blank" rel="noopener noreferrer">Open Abyss on Warcraft Logs ↗</a><p>For statistics to appear, a Warcraft Logs report must be uploaded as Public and associated with Abyss on US Normal. Reports uploaded only to a personal account may not appear in the guild listing.</p></div>':'')+'</section>';
+ }
  const stats=data.overview||{};
  const metrics='<div class="wcl-metric-grid">'+paper('PUBLIC REPORTS',n(stats.reports),'Verified source reports')+paper('BOSS KILLS',n(stats.kills),'Recorded encounters')+paper('PULLS / WIPES',n(stats.wipes),'Unsuccessful encounters')+paper('LINKED RAIDERS',n(stats.linkedCharacters),'Unique character profiles')+'</div>';
  const recent=reports.slice(0,10).map(r=>'<div class="wcl-report"><div class="wcl-report-mark">▤</div><div class="wcl-report-body"><div class="wcl-report-name">'+safe(r.title)+'</div><div class="wcl-sub">'+safe(r.zone)+' · '+fmtDate(r.date)+' · '+n(r.playerCount)+' matched raiders'+(r.linkedSessionId?' · PlusOne session linked':'')+'</div></div><div class="wcl-report-count">'+n(r.kills)+' <span>kills</span></div>'+link(r.url,'View report')+'</div>').join('');
