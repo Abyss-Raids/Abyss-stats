@@ -8,9 +8,43 @@ import {fileURLToPath} from 'node:url';
 import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlayerRoles} from '../assets/warcraftlogs-data.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const endpoint='https://www.warcraftlogs.com/api/v2/client';
+// GraphQL is game-specific. Using www would search a different WoW game.
+const endpoint='https://forever.warcraftlogs.com/api/v2/client';
 const tokenUrl='https://www.warcraftlogs.com/oauth/token';
 const REPORT_LIMIT=12,FIGHT_LIMIT=48;
+const GUILD_QUERY=[
+ 'query AbyssGuildIdentity($name:String!,$serverSlug:String!,$serverRegion:String!){',
+ 'guildData{guild(name:$name,serverSlug:$serverSlug,serverRegion:$serverRegion){',
+ 'id name server{slug region{slug}}',
+ '}}}'
+].join(' ');
+/**
+ * The guild owner's public profile URL is an explicit identity target,
+ * not proof that an arbitrary matching name owns any report.
+ */
+export function parseGuildUrl(value){
+ if(!value)return null;
+ let u;try{u=new URL(value);}catch(_){throw Error('Invalid Warcraft Logs guild URL');}
+ if(u.protocol!=='https:'||u.hostname!=='forever.warcraftlogs.com'||u.port||
+  u.search||u.hash)throw Error('Guild URL must be a Forever Warcraft Logs public profile');
+ const parts=u.pathname.split('/').filter(Boolean).map(x=>decodeURIComponent(x).toLowerCase());
+ if(parts.length!==4||parts[0]!=='guild'||parts[1]!=='us'||parts[2]!=='normal'||parts[3]!=='abyss'){
+  throw Error('Guild URL must identify Abyss on US Normal');
+ }
+ return {guildName:'Abyss',region:'US',serverSlug:'normal'};
+}
+export async function resolveGuildIdentity(graph,{guildName,region,serverSlug,guildId=null}){
+ const data=await graph(GUILD_QUERY,{name:guildName,serverSlug,serverRegion:region});
+ const guild=data?.guildData?.guild;
+ const id=Number(guild?.id);
+ if(!Number.isSafeInteger(id)||id<=0)throw Error('Abyss US Normal guild was not found in Forever Warcraft Logs');
+ const sameName=String(guild.name||'').trim().toLowerCase()===String(guildName).trim().toLowerCase();
+ const sameRealm=String(guild.server?.slug||'').toLowerCase()===String(serverSlug).toLowerCase();
+ const sameRegion=String(guild.server?.region?.slug||'').toLowerCase()===String(region).toLowerCase();
+ if(!sameName||!sameRealm||!sameRegion)throw Error('Warcraft Logs guild identity did not match Abyss / US Normal');
+ if(guildId!==null&&id!==guildId)throw Error('Configured guild ID conflicts with Abyss / US Normal identity');
+ return id;
+}
 const REPORTS_QUERY=[
  'query AbyssGuildReports($guildID:Int!,$limit:Int!,$page:Int!,$startTime:Float){',
  'reportData{reports(guildID:$guildID,limit:$limit,page:$page,startTime:$startTime){',
@@ -141,10 +175,13 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
  const distData=path.join(baseDir,'dist','data'),cache=path.join(baseDir,'.cache','warcraftlogs');
  const cfg=await readJson(path.join(baseDir,'data','warcraftlogs-config.json'),{});
  const guildId=num(cfg.guildId??env.WCL_GUILD_ID);
- const config={guildId,serverSlug:'normal',guildName:'Abyss',reportCodes:reportCodes(cfg,env),
+ const ownerGuild=cfg.guildUrl?parseGuildUrl(cfg.guildUrl):null;
+ const config={guildId,serverSlug:ownerGuild?.serverSlug||'normal',
+  guildName:ownerGuild?.guildName||'Abyss',region:ownerGuild?.region||'US',
+  reportCodes:reportCodes(cfg,env),
   sessionLinks:cfg.sessionLinks&&typeof cfg.sessionLinks==='object'?cfg.sessionLinks:{}};
- // Explicit binding required: a name-only lookup can match a different Abyss guild.
- const configured=guildId!==null||config.reportCodes.length>0;
+ // Only explicit owner-provided URL/ID or report code permits discovery.
+ const configured=!!ownerGuild||guildId!==null||config.reportCodes.length>0;
  let summary;
  if(!configured){
   summary=emptyWarcraftLogs('needs_guild','Guild identity is pending; no Warcraft Logs reports have been linked.');
@@ -155,12 +192,18 @@ export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=
   try{
    const token=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl);
    const graph=makeGraphClient(token,fetchImpl);
-   const codes=[...new Set([...config.reportCodes,...(guildId!==null?await discoverCodes(graph,guildId,cfg.historyDays??90):[])])].slice(0,REPORT_LIMIT);
+   // Resolve the user-supplied Forever guild URL with the authenticated API.
+   // Never use a guessed numeric ID or a similarly named Classic/Retail guild.
+   const resolvedGuildId=ownerGuild
+    ?await resolveGuildIdentity(graph,{...ownerGuild,guildId})
+    :guildId;
+   config.guildId=resolvedGuildId;
+   const codes=[...new Set([...config.reportCodes,...(resolvedGuildId!==null?await discoverCodes(graph,resolvedGuildId,cfg.historyDays??90):[])])].slice(0,REPORT_LIMIT);
    const reports=[];let remaining=FIGHT_LIMIT;
    for(const code of codes){
     if(remaining<=0)break;
     try{
-     const report=await loadReport(code,graph,cache,guildId,remaining);
+     const report=await loadReport(code,graph,cache,config.guildId,remaining);
      if(report){reports.push(report);remaining-=report.fights.length;}
     }catch(e){logger('WCL report '+code+' skipped: '+e.message);}
    }
