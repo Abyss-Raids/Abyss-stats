@@ -1,0 +1,185 @@
+/**
+ * GitHub Actions-only Warcraft Logs v2 public GraphQL synchronization.
+ * Tokens never go into dist. No private reports or raw combat events published.
+ */
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildWarcraftLogsView,emptyWarcraftLogs,normalizeWclTable,normalizePlayerRoles} from '../assets/warcraftlogs-data.js';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const endpoint='https://www.warcraftlogs.com/api/v2/client';
+const tokenUrl='https://www.warcraftlogs.com/oauth/token';
+const REPORT_LIMIT=12,FIGHT_LIMIT=48;
+const REPORTS_QUERY=[
+ 'query AbyssGuildReports($guildID:Int!,$limit:Int!,$page:Int!,$startTime:Float){',
+ 'reportData{reports(guildID:$guildID,limit:$limit,page:$page,startTime:$startTime){',
+ 'data{code revision title startTime endTime visibility guild{id name server{slug region{slug}}} zone{name}}',
+ 'has_more_pages}}}'
+].join(' ');
+const REPORT_QUERY=[
+ 'query AbyssReport($code:String!){reportData{report(code:$code){',
+ 'code revision title startTime endTime visibility zone{name}',
+ 'guild{id name server{slug region{slug}}}',
+ 'fights{id name encounterID difficulty kill size startTime endTime}',
+ 'masterData{actors(type:"Player"){id name server subType type}}',
+ '}}}'
+].join(' ');
+const FIGHT_QUERY=[
+ 'query AbyssFight($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'damage:table(dataType:DamageDone,viewBy:Source,fightIDs:[$fightId])',
+ 'healing:table(dataType:Healing,viewBy:Source,fightIDs:[$fightId])',
+ 'details:playerDetails(fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
+const SIMPLE_FIGHT_QUERY=[
+ 'query AbyssFightFallback($code:String!,$fightId:Int!){reportData{report(code:$code){',
+ 'damage:table(dataType:DamageDone,viewBy:Source,fightIDs:[$fightId])',
+ 'healing:table(dataType:Healing,viewBy:Source,fightIDs:[$fightId])',
+ '}}}'
+].join(' ');
+const safeCode=x=>/^[A-Za-z0-9]{8,32}$/.test(x);
+const num=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null;
+const string=v=>String(v??'').slice(0,180);
+function reportCodes(config,env){
+ return [...new Set([...(Array.isArray(config.reportCodes)?config.reportCodes:[]),
+  ...String(env.WCL_REPORT_CODES||'').split(',').map(v=>v.trim()).filter(Boolean)
+ ])].filter(safeCode).slice(0,REPORT_LIMIT);
+}
+async function readJson(file,fallback){
+ try{return JSON.parse(await readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return fallback;throw e;}
+}
+async function saveJson(file,value){
+ await mkdir(path.dirname(file),{recursive:true});
+ await writeFile(file,JSON.stringify(value,null,2)+'\n');
+}
+async function getToken(id,secret,fetchImpl){
+ const authorization=Buffer.from(id+':'+secret).toString('base64');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const response=await fetchImpl(tokenUrl,{
+   method:'POST',headers:{Authorization:'Basic '+authorization,'Content-Type':'application/x-www-form-urlencoded'},
+   body:'grant_type=client_credentials',signal:controller.signal
+  });
+  if(!response.ok)throw Error('Warcraft Logs token request failed (HTTP '+response.status+')');
+  const data=await response.json();
+  if(!data.access_token)throw Error('Warcraft Logs returned no access token');
+  return data.access_token;
+ }finally{clearTimeout(timer);}
+}
+export function makeGraphClient(token,fetchImpl=fetch){
+ return async(query,variables)=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+  try{
+   const response=await fetchImpl(endpoint,{
+    method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({query,variables}),signal:controller.signal
+   });
+   if(response.status===429)throw Error('Warcraft Logs API rate limit reached');
+   if(!response.ok)throw Error('Warcraft Logs GraphQL request failed (HTTP '+response.status+')');
+   const body=await response.json();
+   if(Array.isArray(body.errors)&&body.errors.length)throw Error('Warcraft Logs API: '+body.errors.map(e=>e.message).join('; ').slice(0,300));
+   if(!body.data)throw Error('Warcraft Logs API returned no data');
+   return body.data;
+  }finally{clearTimeout(timer);}
+ };
+}
+export function normalizeFightStats(fight,raw,actors){
+ const report=raw?.reportData?.report??{};
+ const damaged=normalizeWclTable(report.damage),healed=normalizeWclTable(report.healing);
+ const roles=normalizePlayerRoles(report.details);
+ const damageById=new Map(damaged.map(r=>[r.id,r])),healById=new Map(healed.map(r=>[r.id,r]));
+ const players=[];
+ for(const actor of actors){
+  const id=num(actor.id);if(id===null)continue;
+  const d=damageById.get(id),h=healById.get(id);
+  if(!d&&!h)continue;
+  const role=roles.get(id)||{role:'unknown',spec:''};
+  players.push({id,name:string(actor.name),server:string(actor.server),
+   subType:string(actor.subType),role:role.role,spec:role.spec,
+   totalDamage:d?.total??null,totalHealing:h?.total??null,deaths:null});
+ }
+ return {...fight,players};
+}
+async function loadReport(code,graph,cacheDir,expectedGuild,remainingFights){
+ const file=path.join(cacheDir,'report-'+code+'.json');
+ const data=await graph(REPORT_QUERY,{code});
+ const report=data?.reportData?.report;
+ if(!report||report.visibility==='private')return null;
+ if(expectedGuild!==null&&num(report.guild?.id)!==expectedGuild)return null;
+ const cached=await readJson(file,null);
+ if(cached?.revision===report.revision&&cached?.complete&&Array.isArray(cached.fights))return cached;
+ const actors=(report.masterData?.actors||[]).filter(a=>a&&a.type==='Player');
+ const fights=(report.fights||[]).filter(f=>num(f.encounterID)>0).slice(0,remainingFights);
+ const out={code,title:string(report.title),revision:report.revision,startTime:num(report.startTime),
+  endTime:num(report.endTime),zone:{name:string(report.zone?.name)},
+  guild:report.guild?{id:num(report.guild.id),name:string(report.guild.name)}:null,fights:[],complete:true};
+ for(const fight of fights){
+  let parsed;
+  try{parsed=await graph(FIGHT_QUERY,{code,fightId:fight.id});}
+  catch(_){parsed=await graph(SIMPLE_FIGHT_QUERY,{code,fightId:fight.id});}
+  out.fights.push(normalizeFightStats(fight,parsed,actors));
+ }
+ await saveJson(file,out);
+ return out;
+}
+export async function discoverCodes(graph,guildId,days=90){
+ const start=Date.now()-Math.min(180,Math.max(7,days))*86400000;
+ const rows=[];let page=1;
+ while(page<=3&&rows.length<REPORT_LIMIT){
+  const data=await graph(REPORTS_QUERY,{guildID:guildId,limit:12,page,startTime:start});
+  const body=data?.reportData?.reports??{};
+  rows.push(...(body.data||[]).filter(x=>safeCode(x.code)&&num(x.guild?.id)===guildId).map(x=>x.code));
+  if(!body.has_more_pages)break;
+  page++;
+ }
+ return [...new Set(rows)].slice(0,REPORT_LIMIT);
+}
+/** Dependency-injected for deterministic CI tests. */
+export async function syncWarcraftLogs({env=process.env,fetchImpl=fetch,baseDir=root,logger=message=>console.log(message)}={}){
+ const distData=path.join(baseDir,'dist','data'),cache=path.join(baseDir,'.cache','warcraftlogs');
+ const cfg=await readJson(path.join(baseDir,'data','warcraftlogs-config.json'),{});
+ const guildId=num(cfg.guildId??env.WCL_GUILD_ID);
+ const config={guildId,serverSlug:'normal',guildName:'Abyss',reportCodes:reportCodes(cfg,env),
+  sessionLinks:cfg.sessionLinks&&typeof cfg.sessionLinks==='object'?cfg.sessionLinks:{}};
+ // Explicit binding required: a name-only lookup can match a different Abyss guild.
+ const configured=guildId!==null||config.reportCodes.length>0;
+ let summary;
+ if(!configured){
+  summary=emptyWarcraftLogs('needs_guild','Guild identity is pending; no Warcraft Logs reports have been linked.');
+ }else if(!env.WCL_CLIENT_ID||!env.WCL_CLIENT_SECRET){
+  summary=emptyWarcraftLogs('needs_credentials','Public Warcraft Logs synchronization needs GitHub Actions API credentials.');
+ }else{
+  const previous=await readJson(path.join(cache,'last-success.json'),null);
+  try{
+   const token=await getToken(env.WCL_CLIENT_ID,env.WCL_CLIENT_SECRET,fetchImpl);
+   const graph=makeGraphClient(token,fetchImpl);
+   const codes=[...new Set([...config.reportCodes,...(guildId!==null?await discoverCodes(graph,guildId,cfg.historyDays??90):[])])].slice(0,REPORT_LIMIT);
+   const reports=[];let remaining=FIGHT_LIMIT;
+   for(const code of codes){
+    if(remaining<=0)break;
+    try{
+     const report=await loadReport(code,graph,cache,guildId,remaining);
+     if(report){reports.push(report);remaining-=report.fights.length;}
+    }catch(e){logger('WCL report '+code+' skipped: '+e.message);}
+   }
+   const characters=await readJson(path.join(distData,'characters','index.json'),[]);
+   const sessionIndex=await readJson(path.join(distData,'sessions','index.json'),[]);
+   const sessions=await Promise.all(sessionIndex.map(async s=>readJson(path.join(distData,'sessions',s.id+'.json'),null)));
+   summary=buildWarcraftLogsView({characters,sessionRecords:sessions.filter(Boolean)},reports,config);
+   if(reports.length&&!summary.reports.length)summary.warnings.push('Reports were found but no verified Abyss characters could be linked.');
+   if(summary.reports.length)await saveJson(path.join(cache,'last-success.json'),summary);
+  }catch(e){
+   logger('Warcraft Logs sync unavailable: '+e.message);
+   if(previous&&previous.schema==='AbyssWarcraftLogs-1'){
+    summary={...previous,status:'stale',warnings:[...(previous.warnings||[]),'The most recent sync failed; showing cached verified report data.']};
+   }else summary=emptyWarcraftLogs('temporarily_unavailable','Public logs could not be synchronized. Existing raid data remains available.');
+  }
+ }
+ await saveJson(path.join(distData,'warcraftlogs.json'),summary);
+ logger('WARCRAFT LOGS: '+summary.status+'; reports '+(summary.overview?.reports||0)+'; linked characters '+(summary.overview?.linkedCharacters||0));
+ return summary;
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ try{await syncWarcraftLogs();}catch(e){console.error('Warcraft Logs sync failed safely: '+e.message);process.exitCode=1;}
+}
