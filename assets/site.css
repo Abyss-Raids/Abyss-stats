@@ -175,3 +175,8 @@
 @media(max-width:1280px){.wcl-columns{grid-template-columns:1fr}}
 @media(max-width:900px){.wcl-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wcl-hero{padding:23px}}
 @media(max-width:580px){.wcl-metric-grid{gap:8px}.wcl-metric{padding:11px}.wcl-metric strong{font-size:calc(20px * var(--fate-font-scale,1))}.wcl-hero h1{font-size:calc(29px * var(--fate-font-scale,1))}.wcl-report{flex-wrap:wrap}.wcl-report .wcl-link{margin-left:45px}.wcl-hero-rule{gap:7px}.wcl-hero-rule span{font-size:8px}.wcl-upgrade-row{align-items:flex-start;flex-direction:column}.wcl-fight-row{flex-wrap:wrap}.wcl-raid-panel{padding:12px}}
+
+/* Combat Insights recovery: useful even when the third-party guild index is empty. */
+.wcl-recovery{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:570px;margin:0 auto 24px;text-align:center}
+.wcl-recovery .wcl-link{display:inline-block;padding:10px 16px;background:#5541254a}
+.wcl-recovery p{font-size:calc(11px * var(--fate-font-scale,1));line-height:1.65;color:#aba393;margin:0}
