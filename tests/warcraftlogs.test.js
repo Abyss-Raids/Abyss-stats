@@ -194,7 +194,7 @@ test('owner URL activates WCL guild discovery using the Forever GraphQL endpoint
  let calls=0,guildResolved=false;
  const fetchImpl=async(url,init)=>{
   if(url.includes('/oauth/token'))return {ok:true,status:200,json:async()=>({access_token:'MOCK_ACCESS_TOKEN'})};
-  assert.equal(url,'https://forever.warcraftlogs.com/api/v2/client');
+  assert.equal(url,'https://www.warcraftlogs.com/api/v2/client');
   const {query,variables}=JSON.parse(init.body);calls++;
   if(query.includes('AbyssGuildIdentity')){
    guildResolved=true;
