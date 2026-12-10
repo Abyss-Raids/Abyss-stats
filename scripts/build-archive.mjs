@@ -38,7 +38,7 @@ function recognized(v){
 // asset we forgot to publish. This catches silent blank-screen regressions.
 async function verifyPublishedAssets(root){
  const html=await fs.readFile(path.join(root,'index.html'),'utf8');
- const entryAssets=[...html.matchAll(/\\b(?:href|src)=[\"'](assets\\/[^\\\"'?#]+)[\"']/g)].map(m=>m[1]);
+ const entryAssets=[...html.matchAll(/\b(?:href|src)=[\"'](assets\/[^\\"'?#]+)[\"']/g)].map(m=>m[1]);
  const visited=new Set();
  async function check(relative){
   const full=path.resolve(root,relative);
@@ -48,7 +48,7 @@ async function verifyPublishedAssets(root){
   catch(e){if(e.code==='ENOENT')throw Error('Missing published asset: '+relative);throw e;}
   if(!relative.endsWith('.js')||visited.has(relative))return;
   visited.add(relative);
-  const imports=contents.matchAll(/(?:^|\\n)\\s*(?:import|export)\\s+(?:[^'\";]*?\\s+from\\s*)?[\"'](\\.[^\\\"']+)[\"']/g);
+  const imports=contents.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^'\";]*?\s+from\s*)?[\"'](\.[^\\"']+)[\"']/g);
   for(const match of imports){
    const dependency=path.posix.normalize(path.posix.join(path.posix.dirname(relative),match[1]));
    await check(dependency);
