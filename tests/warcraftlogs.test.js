@@ -304,3 +304,86 @@ test('Combat Insights displays useful official guild link when public reports ar
  assert.match(js,/Open Abyss on Warcraft Logs/);
  assert.match(js,/associated with Abyss on US Normal/);
 });
+
+
+test('owner-provided public report is read by code BEFORE the broken Forever guild-name lookup',async()=>{
+ const baseDir=tempRoot();
+ const configPath=path.join(baseDir,'data','warcraftlogs-config.json');
+ const cfg=JSON.parse(readFileSync(configPath,'utf8'));
+ cfg.guildUrl='https://forever.warcraftlogs.com/guild/us/normal/abyss';
+ cfg.reportCodes=['72a9PKdFLrQVpWzx'];
+ writeFileSync(configPath,JSON.stringify(cfg));
+ let directCalls=0,attemptedGuildName=false;
+ const fetchImpl=async(url,init)=>{
+  if(url.includes('oauth/token'))return {ok:true,status:200,json:async()=>({access_token:'MOCK_TOKEN'})};
+  assert.equal(url,'https://www.warcraftlogs.com/api/v2/client');
+  const {query,variables}=JSON.parse(init.body);
+  if(query.includes('AbyssGuildIdentity')||query.includes('AbyssReportsByName')){
+   attemptedGuildName=true;throw Error('Known broken name lookup called before direct report');
+  }
+  if(query.includes('AbyssReport')){
+   directCalls++;
+   assert.equal(variables.code,'72a9PKdFLrQVpWzx');
+   return {ok:true,status:200,json:async()=>({data:{reportData:{report:{
+    code:'72a9PKdFLrQVpWzx',revision:1,visibility:'public',
+    title:'SYNTHETIC VERIFIED REPORT FIXTURE',
+    startTime:start,endTime:start+3600000,zone:{name:'Hyjal Summit'},
+    guild:null,
+    fights:[{id:7,name:'Boss Test',encounterID:4001,difficulty:3,
+     size:10,kill:true,startTime:0,endTime:100000}],
+    masterData:{actors:[
+     {id:1,name:'Healos Animosity',server:'Normal',subType:'Paladin',type:'Player'},
+     {id:2,name:'Bun Bun',server:'Normal',subType:'Warrior',type:'Player'},
+     {id:3,name:'Arcanet',server:'Normal',subType:'Mage',type:'Player'}]
+    }
+   }}}})};
+  }
+  if(query.includes('AbyssFight')){
+   return {ok:true,status:200,json:async()=>({data:{reportData:{report:{
+    damage:{data:{entries:[{id:1,total:1200},{id:2,total:15000},{id:3,total:100000}]}},
+    healing:{data:{entries:[{id:1,total:70000}]}},
+    details:{data:{playerDetails:{healers:[{id:1}],tanks:[{id:2}],dps:[{id:3}]}}}
+   }}}})};
+  }
+  throw Error('Unexpected query: '+query.slice(0,110));
+ };
+ const view=await syncWarcraftLogs({
+  baseDir,env:{WCL_CLIENT_ID:'test-id',WCL_CLIENT_SECRET:'test-secret'},
+  fetchImpl,logger:()=>{}
+ });
+ assert.equal(attemptedGuildName,false,'The broken name index must not block owner-supplied public report');
+ assert.equal(directCalls,1);
+ assert.equal(view.status,'ready');
+ assert.equal(view.overview.reports,1);
+ assert.equal(view.overview.linkedCharacters,3);
+ assert.equal(view.characters.find(c=>c.id==='arc').avgDps,1000);
+ assert.equal(view.reports[0].code,'72a9PKdFLrQVpWzx');
+});
+
+test('a private or unavailable owner-supplied code is never published as combat performance',async()=>{
+ const baseDir=tempRoot(),file=path.join(baseDir,'data','warcraftlogs-config.json');
+ const cfg=JSON.parse(readFileSync(file,'utf8'));
+ cfg.guildUrl='https://forever.warcraftlogs.com/guild/us/normal/abyss';
+ cfg.reportCodes=['72a9PKdFLrQVpWzx'];
+ writeFileSync(file,JSON.stringify(cfg));
+ const logs=[];
+ const fetchImpl=async(url,init)=>{
+  if(url.includes('oauth/token')){
+   if(url.includes('forever.warcraftlogs.com'))return {ok:false,status:401};
+   return {ok:true,status:200,json:async()=>({access_token:'TEST'})};
+  }
+  const {query}=JSON.parse(init.body);
+  if(query.includes('AbyssReport'))return {ok:true,status:200,json:async()=>({data:{reportData:{report:null}}})};
+  if(query.includes('AbyssGuildIdentity'))return {ok:true,status:200,json:async()=>({data:{guildData:{guild:null}}})};
+  if(query.includes('AbyssReportsByName'))return {ok:true,status:200,json:async()=>({data:{reportData:{reports:{data:[],has_more_pages:false}}}})};
+  throw Error('Unexpected query: '+query.slice(0,90));
+ };
+ const view=await syncWarcraftLogs({
+  baseDir,env:{WCL_CLIENT_ID:'test-id',WCL_CLIENT_SECRET:'test-secret'},
+  fetchImpl,logger:message=>logs.push(message)
+ });
+ assert.equal(view.status,'no_verified_reports');
+ assert.equal(view.overview.reports,0);
+ assert.equal(view.characters.length,0);
+ assert.ok(logs.some(line=>line.includes('72a9PKdFLrQVpWzx: not returned as a public report')));
+});
