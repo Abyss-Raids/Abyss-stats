@@ -187,6 +187,8 @@ function combatProfileHeadline(p){
   '<div><strong>'+fmt(stats.bestDps)+'</strong><small>BEST KILL DPS</small></div>'+
   '<div><strong>'+fmt(stats.medianDps)+'</strong><small>MEDIAN DPS</small></div>'+
   '<div><strong>'+fmt(stats.bestHps)+'</strong><small>BEST KILL HPS</small></div>'+
+  '<div><strong>'+(stats.bestParse===null?'—':stats.bestParse.toFixed(1)+'%')+'</strong><small>BEST WCL PARSE</small></div>'+
+  '<div><strong>'+(stats.currentRank===null?'—':'#'+fmt(stats.currentRank))+'</strong><small>WCL RANK</small></div>'+
   '<div><strong>'+stats.pulls+'</strong><small>BOSS PULLS</small></div></div>';
 }
 function character(p){if(!p)return empty('Character not found');const active=state.snapshot==='latest'||!state.snapshot?p.latestGear:p.gearHistory[Number(state.snapshot)]?.gear||p.latestGear;
