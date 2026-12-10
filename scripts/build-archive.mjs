@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {assemble, unwrapImports, normalizeSource} from '../assets/parser.js';
 import {createCatalog} from '../assets/catalog.js';
 import {enrichItemMetadata} from './resolve-item-metadata.mjs';
+import {emptyWarcraftLogs} from '../assets/warcraftlogs-data.js';
 import {readPlusOneArchive} from '../assets/archive-reader.js';
 import {selectArchiveSources} from '../assets/archive-imports.js';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -95,7 +96,7 @@ export async function build(){
  await fs.copyFile(path.join(repo,'index.html'),path.join(temp,'index.html'));
   try { await fs.copyFile(path.join(repo,'404.html'),path.join(temp,'404.html')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
- for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
+ for(const asset of ['site.js','site.css','catalog.js','parser.js','archive-reader.js','archive-imports.js','item-metadata.js','warcraftlogs-data.js','warcraftlogs-view.js','enchant-names.js','abyss-crest.svg','abyss-theme.css','character-silhouette.svg'])await fs.copyFile(path.join(repo,'assets',asset),path.join(temp,'assets',asset));
  await fs.writeFile(path.join(temp,'.nojekyll'),'');
  // Raw exports remain in raid-exports within Git. Do not duplicate them into the public site.
  // Legacy PlusOne web-archive-v1 inputs are still recognized by unwrapImports.
@@ -104,6 +105,8 @@ export async function build(){
  await write('data/characters/index.json',catalog.characterIndex);
  await write('data/items/index.json',catalog.itemIndex);
  await write('data/rolls/overview.json',catalog.rollReport);
+ // The public site always has a safe, valid combat-data endpoint even before OAuth is configured.
+ await write('data/warcraftlogs.json',emptyWarcraftLogs('needs_guild'));
  await write('data/sessions/index.json',catalog.sessIndex);
  for(const p of catalog.characters)await write(`data/characters/${p.id}.json`,p);
  for(const s of catalog.sessionRecords)await write(`data/sessions/${s.id}.json`,s);
