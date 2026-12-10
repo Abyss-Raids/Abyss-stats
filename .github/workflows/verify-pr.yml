@@ -25,3 +25,20 @@ jobs:
         run: npm run build
         env:
           ABYSS_RESOLVE_ITEMS: '1'
+
+      - name: Generate synthetic War Room showcase for review (never deployed)
+        run: |
+          node scripts/build-combat-demo.mjs
+          node scripts/build-combat-standalone.mjs
+          node --input-type=module -e "import fs from 'node:fs';import cp from 'node:child_process';const html=fs.readFileSync('WAR_ROOM_STANDALONE_DEMO.html','utf8');const script=html.split('<script>')[1]?.split('</script>')[0];if(!script||!html.includes('SHOWCASE MODE'))process.exit(1);fs.writeFileSync('dist/standalone-syntax-check.cjs',script);cp.execFileSync(process.execPath,['--check','dist/standalone-syntax-check.cjs']);fs.unlinkSync('dist/standalone-syntax-check.cjs');console.log('Standalone HTML: syntax and showcase disclosure verified')"
+          node --input-type=module -e "import fs from 'node:fs';const j=JSON.parse(fs.readFileSync('dist/data/warcraftlogs.json'));if(!j.demo||j.lab.overview.pulls<10)process.exit(1);console.log('SHOWCASE: '+j.lab.overview.pulls+' synthetic pulls ready')"
+      - name: Upload Windows-compatible War Room test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Abyss-War-Room-Showcase
+          path: |
+            dist/
+            START_DEMO.bat
+            WAR_ROOM_STANDALONE_DEMO.html
+            SHOWCASE_README.md
+          retention-days: 30
