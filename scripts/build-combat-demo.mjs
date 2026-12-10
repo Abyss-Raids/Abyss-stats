@@ -50,7 +50,10 @@ for(let b=0;b<bosses.length;b++){
     totalDamage:Math.round(dps*secs),totalHealing:Math.round(hps*secs),
     damageTaken:Math.round((role==='tank'?1000:260)*secs*(.8+.16*i)),
     casts:Math.round(secs*(role==='healer'?.3:.45)),
-    deaths:died?1:0,activeTime:Math.round(secs*.93)};
+    deaths:died?1:0,activeTime:Math.round(secs*.93),
+    rankPercent:kill?Math.round(580+((i*61+pull*73+b*17)%400))/10:null,
+    rankPosition:kill?2000-((i*43+pull*77+b*47)%900):null,
+    rankOutOf:kill?4200:null};
   });
   const graphs={
    damage:players.filter(x=>x.role==='damage').slice(0,4).map((p,i)=>
